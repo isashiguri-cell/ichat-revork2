@@ -144,9 +144,10 @@ async function loadOlderMessages() {
     const prevH = s.scrollHeight;
     try {
         const data = await api.get(`/api/chats/${chatId}/messages?before=${oldestId}`);
-        for (const m of data.items) if (m.sender) cacheUser(m.sender);
-        bucket.items = [...data.items, ...bucket.items];
-        bucket.hasMore = data.has_more;
+        const older = Array.isArray(data) ? data : (data.items || []);
+        for (const m of older) if (m.sender) cacheUser(m.sender);
+        bucket.items = [...older, ...bucket.items];
+        bucket.hasMore = Boolean(data.has_more);
         renderMessages();
         s.scrollTop = s.scrollHeight - prevH;
     } finally {
@@ -301,9 +302,11 @@ export function markReadSoon(chatId) {
     clearTimeout(readTimer);
     readTimer = setTimeout(() => {
         const chat = findChat(chatId);
-        if (chat && chat.unread > 0) {
+        const bucket = state.msgs.get(chatId);
+        const lastMsg = bucket?.items?.[bucket.items.length - 1];
+        if (chat && chat.unread > 0 && lastMsg) {
             chat.unread = 0;
-            api.post(`/api/chats/${chatId}/read`).catch(() => {});
+            api.post(`/api/chats/${chatId}/read`, { message_id: lastMsg.id }).catch(() => {});
         }
     }, 400);
 }
@@ -330,12 +333,12 @@ async function submit() {
             el['msg-input'].value = '';
             reloadActive();
         } else {
-            let image_url = null;
+            let image_url = "";
             if (attach) {
                 const fd = new FormData();
                 fd.append('file', attach.file);
                 const up = await api.upload('/api/uploads', fd);
-                image_url = up.url;
+                image_url = up.url || "";
             }
             const msg = await api.post(`/api/chats/${state.active}/messages`, {
                 text,
