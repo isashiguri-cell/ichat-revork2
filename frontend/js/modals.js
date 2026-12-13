@@ -9,7 +9,6 @@ const stack = [];
 let menuEl = null;
 let lightboxEl = null;
 
-// ---------- основа ----------
 export function openModal({ title, content, tabs = null, wide = false, onClose = null }) {
     const opener = document.activeElement;
     let closed = false;
@@ -71,7 +70,6 @@ export function openLightbox(url) {
     root().append(lightboxEl);
 }
 
-// ---------- настройки, оформление и админ-панель ----------
 export function openSettings(initialTab = 'profile') {
     let tab = initialTab;
     const tabsList = [
@@ -152,7 +150,6 @@ export function openSettings(initialTab = 'profile') {
             h('div', { class: 'modal-actions' }, logoutBtn, saveBtn)
         );
     }
-
     function renderLookTab() {
         const themes = [
             { id: 'auto', name: 'Авто' },
@@ -248,7 +245,6 @@ export function openSettings(initialTab = 'profile') {
     switchTab(tab);
 }
 
-// ---------- создание группы и инфо о чате ----------
 export function openNewGroup() {
     const titleInp = h('input', { placeholder: 'Название группы', maxlength: 60 });
     const modal = openModal({
@@ -262,7 +258,7 @@ export function openNewGroup() {
                         const title = titleInp.value.trim();
                         if (!title) return;
                         try {
-                            const chat = await api.post('/api/chats/group', { title, member_ids: [] });
+                            const chat = await api.post('/api/chats/group', { title, usernames: [] });
                             upsertChat(chat);
                             modal.close();
                             bus.emit('open-chat', chat.id);
