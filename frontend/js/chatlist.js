@@ -79,7 +79,7 @@ async function runSearch() {
                         class: 'chat-item',
                         onClick: async () => {
                             try {
-                                const chat = await api.post('/api/chats/dm', { user_id: u.id });
+                                const chat = await api.post('/api/chats/dm', { username: u.username });
                                 upsertChat(chat);
                                 searchEl.value = '';
                                 runSearch();
