@@ -14,7 +14,7 @@ export function initAuth() {
         'a-pass', 'a-toggle', 'a-trap', 'f-captcha', 'a-q', 'a-captcha', 'a-refresh', 'a-error', 'a-submit']) {
         el[id] = document.getElementById(id);
     }
-    el['a-refresh'].append(icon('refresh', 16));
+    el['a-refresh']?.append(icon('refresh', 16));
 
     el['tab-login'].onclick = () => setMode('login');
     el['tab-register'].onclick = () => setMode('register');
@@ -29,8 +29,10 @@ export function initAuth() {
 }
 
 export function showAuth(message = '') {
-    document.getElementById('boot').hidden = true;
-    document.getElementById('app').hidden = true;
+    const bootEl = document.getElementById('boot');
+    const appEl = document.getElementById('app');
+    if (bootEl) bootEl.hidden = true;
+    if (appEl) appEl.hidden = true;
     el['auth'].hidden = false;
     el['a-pass'].value = '';
     setError(message);
@@ -85,3 +87,44 @@ async function loadCaptcha() {
         el['a-q'].textContent = c.question;
     } catch (e) {
         captchaId = '';
+        el['a-q'].textContent = 'Не удалось загрузить пример';
+    }
+}
+
+async function submit(e) {
+    e.preventDefault();
+    const username = el['a-user'].value.trim();
+    const password = el['a-pass'].value;
+    if (!username || !password) {
+        setError('Введите юзернейм и пароль');
+        return;
+    }
+
+    el['a-submit'].disabled = true;
+    setError('');
+
+    try {
+        let user;
+        if (mode === 'register') {
+            user = await api.post('/api/auth/register', {
+                username,
+                password,
+                display_name: el['a-display'].value.trim(),
+                captcha_id: captchaId,
+                captcha_answer: el['a-captcha'].value.trim(),
+                website_trap: el['a-trap'].value,
+            });
+        } else {
+            user = await api.post('/api/auth/login', {
+                username,
+                password,
+            });
+        }
+        bus.emit('authed', user);
+    } catch (err) {
+        setError(err.message || 'Ошибка входа');
+        if (mode === 'register') loadCaptcha();
+    } finally {
+        el['a-submit'].disabled = false;
+    }
+}
