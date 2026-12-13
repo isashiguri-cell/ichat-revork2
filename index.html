@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#B0357F">
+    <title>iChat</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23B0357F'/%3E%3Cpath d='M9 10.5a3.5 3.5 0 0 1 3.5-3.5h7a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1-3.5 3.5H15l-4.5 3.5V20A3.5 3.5 0 0 1 9 16.500z' fill='white'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
+    <script>
+        // Тема применяется до отрисовки, чтобы не было вспышки
+        try {
+            var p = JSON.parse(localStorage.getItem('ichat.prefs') || '{}');
+            var t = p.theme || 'auto';
+            if (t === 'auto') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            document.documentElement.dataset.theme = t;
+        } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="/static/css/theme.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+    <div id="boot" class="boot"><span class="wordmark">iChat</span></div>
+
+    <!-- Вход и регистрация -->
+    <main id="auth" class="auth" hidden>
+        <section class="auth-art" aria-hidden="true">
+            <div class="wordmark big">iChat</div>
+            <div class="art-stack">
+                <div class="art-bubble in">Ты уже видел новый дизайн?</div>
+                <div class="art-bubble out">Только что открыл. Тёмная тема огонь</div>
+                <div class="art-bubble in">А акцент можно поменять</div>
+                <div class="art-bubble out">Уже выбрал бирюзовый</div>
+            </div>
+        </section>
+        <section class="auth-card">
+            <div class="wordmark mobile-only">iChat</div>
+            <div class="seg" role="tablist">
+                <button type="button" role="tab" id="tab-login" aria-selected="true">Вход</button>
+                <button type="button" role="tab" id="tab-register" aria-selected="false">Регистрация</button>
+            </div>
+            <form id="auth-form" novalidate>
+                <label class="field" id="f-display" hidden>
+                    <span>Имя в чате</span>
+                    <input id="a-display" autocomplete="nickname" maxlength="40" placeholder="Например, Алексей">
+                </label>
+                <label class="field">
+                    <span>Юзернейм</span>
+                    <div class="input-wrap"><b>@</b><input id="a-user" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="alex_dev"></div>
+                    <small id="a-user-hint" class="hint"></small>
+                </label>
+                <label class="field">
+                    <span>Пароль</span>
+                    <div class="input-wrap">
