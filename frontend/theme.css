@@ -1,0 +1,56 @@
+/* Цвета и размеры. Акцент и тема задаются из js/theme.js */
+:root {
+    --font: "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-display: "Unbounded", var(--font);
+
+    --accent: #B0357F;
+    --accent-ink: #ffffff;
+    --accent-text: #B0357F;
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, transparent);
+
+    --msg-fs: 15px;
+    --r-s: 8px;
+    --r-m: 12px;
+    --r-l: 18px;
+    --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #F2F0F6;
+    --surface: #FFFFFF;
+    --surface-2: #EAE7F1;
+    --surface-3: #F7F5FA;
+    --ink: #1D1829;
+    --ink-2: #585270;
+    --ink-3: #6F6988;
+    --line: rgba(29, 24, 41, .11);
+    --bubble-in: #FFFFFF;
+    --bubble-in-ink: #1D1829;
+    --bubble-out: var(--accent);
+    --wall: #EBE7F2;
+    --wall-dot: rgba(29, 24, 41, .08);
+    --danger: #C62B3A;
+    --ok: #1E9C62;
+    --scrim: rgba(29, 24, 41, .45);
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #100D18;
+    --surface: #1A1626;
+    --surface-2: #262035;
+    --surface-3: #15111F;
+    --ink: #EFEBF7;
+    --ink-2: #B4AECA;
+    --ink-3: #928CAA;
+    --line: rgba(239, 235, 247, .11);
+    --bubble-in: #262035;
+    --bubble-in-ink: #EFEBF7;
+    --bubble-out: color-mix(in srgb, var(--accent) 78%, #000);
+    --wall: #120F1B;
+    --wall-dot: rgba(239, 235, 247, .055);
+    --danger: #FF7B88;
+    --ok: #4CC38A;
+    --scrim: rgba(0, 0, 0, .6);
+}
