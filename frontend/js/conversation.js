@@ -128,8 +128,9 @@ export async function reloadActive() {
     if (!chatId) return;
     const data = await api.get(`/api/chats/${chatId}/messages`);
     if (state.active !== chatId) return;
-    for (const m of data.items) if (m.sender) cacheUser(m.sender);
-    state.msgs.set(chatId, { items: data.items, hasMore: data.has_more, loaded: true });
+    const items = Array.isArray(data) ? data : (data.items || []);
+    for (const m of items) if (m.sender) cacheUser(m.sender);
+    state.msgs.set(chatId, { items, hasMore: Boolean(data.has_more), loaded: true });
     renderMessages();
 }
 
