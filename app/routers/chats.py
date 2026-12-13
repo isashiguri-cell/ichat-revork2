@@ -1,0 +1,315 @@
+"""Чаты (общий, личные, группы) и сообщения."""
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from .. import db, storage
+from ..chat_utils import (
+    MESSAGE_SELECT, chat_list, fanout, fetch_message, member_ids, msg_out, require_member,
+)
+from ..deps import active_user, current_user
+from ..ratelimit import limits
+from ..realtime import manager
+
+router = APIRouter(prefix="/api", tags=["chats"])
+
+
+class DmIn(BaseModel):
+    username: str = Field(max_length=64)
+
+
+class GroupIn(BaseModel):
+    title: str = Field(min_length=1, max_length=60)
+    usernames: list[str] = Field(default_factory=list, max_length=50)
+
+
+class MembersIn(BaseModel):
+    usernames: list[str] = Field(min_length=1, max_length=50)
+
+
+class RenameIn(BaseModel):
+    title: str = Field(min_length=1, max_length=60)
+
+
+class SendIn(BaseModel):
+    text: str = Field("", max_length=4000)
+    image_url: str = Field("", max_length=500)
+    reply_to_id: int | None = None
+
+
+class EditIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ReadIn(BaseModel):
+    message_id: int
+
+
+async def _usernames_to_ids(usernames: list[str], exclude: int) -> list[int]:
+    clean = list({u.strip().lower().lstrip("@") for u in usernames if u.strip()})
+    if not clean:
+        return []
+    rows = await db.pool.fetch(
+        "SELECT id FROM users WHERE username = ANY($1::text[]) AND status = 'active' AND id <> $2",
+        clean, exclude,
+    )
+    return [r["id"] for r in rows]
+
+
+def _require_group_manager(chat) -> None:
+    if chat["type"] != "group":
+        raise HTTPException(400, "Это действие доступно только в группах")
+    if chat["member_role"] not in ("owner", "admin"):
+        raise HTTPException(403, "Нужны права владельца или администратора группы")
+
+
+# ---------------- чаты ----------------
+@router.get("/chats")
+async def list_chats(user: dict = Depends(current_user)):
+    return await chat_list(user["id"])
+
+
+@router.post("/chats/dm")
+async def open_dm(data: DmIn, user: dict = Depends(active_user)):
+    other = await db.pool.fetchrow(
+        "SELECT id FROM users WHERE username = $1 AND status <> 'banned'", data.username.strip().lower().lstrip("@")
+    )
+    if not other:
+        raise HTTPException(404, "Пользователь не найден")
+    if other["id"] == user["id"]:
+        raise HTTPException(400, "Нельзя написать самому себе")
+    a, b = sorted((user["id"], other["id"]))
+    key = f"{a}:{b}"
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            chat_id = await conn.fetchval(
+                """INSERT INTO chats (type, dm_key, created_by) VALUES ('dm', $1, $2)
+                   ON CONFLICT (dm_key) DO NOTHING RETURNING id""",
+                key, user["id"],
+            )
+            if chat_id is None:
+                chat_id = await conn.fetchval("SELECT id FROM chats WHERE dm_key = $1", key)
+            else:
+                await conn.execute(
+                    "INSERT INTO chat_members (chat_id, user_id) VALUES ($1, $2), ($1, $3)",
+                    chat_id, user["id"], other["id"],
+                )
+    return (await chat_list(user["id"], chat_id))[0]
+
+
+@router.post("/chats/group")
+async def create_group(data: GroupIn, user: dict = Depends(active_user)):
+    ids = await _usernames_to_ids(data.usernames, user["id"])
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            chat_id = await conn.fetchval(
+                "INSERT INTO chats (type, title, created_by) VALUES ('group', $1, $2) RETURNING id",
+                data.title.strip(), user["id"],
+            )
+            await conn.execute(
+                "INSERT INTO chat_members (chat_id, user_id, role) VALUES ($1, $2, 'owner')", chat_id, user["id"]
+            )
+            await conn.execute(
+                "INSERT INTO chat_members (chat_id, user_id) SELECT $1::bigint, u FROM unnest($2::bigint[]) AS u",
+                chat_id, ids,
+            )
+    await manager.send_users(ids, {"type": "chat_new", "chat_id": chat_id})
+    return (await chat_list(user["id"], chat_id))[0]
+
+
+@router.get("/chats/{chat_id}")
+async def chat_info(chat_id: int, user: dict = Depends(current_user)):
+    chat = await require_member(chat_id, user["id"])
+    info = (await chat_list(user["id"], chat_id))[0]
+    members = []
+    if chat["type"] != "global":
+        rows = await db.pool.fetch(
+            """SELECT u.id, u.username, u.display_name, u.avatar_url, cm.role, cm.last_read_message_id
+               FROM chat_members cm JOIN users u ON u.id = cm.user_id
+               WHERE cm.chat_id = $1 ORDER BY cm.joined_at""",
+            chat_id,
+        )
+        members = [{**dict(r), "online": manager.is_online(r["id"])} for r in rows]
+    return {**info, "members": members}
+
+
+@router.patch("/chats/{chat_id}")
+async def rename_group(chat_id: int, data: RenameIn, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    _require_group_manager(chat)
+    await db.pool.execute("UPDATE chats SET title = $2 WHERE id = $1", chat_id, data.title.strip())
+    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"status": "ok"}
+
+
+@router.post("/chats/{chat_id}/members")
+async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    _require_group_manager(chat)
+    ids = await _usernames_to_ids(data.usernames, user["id"])
+    rows = await db.pool.fetch(
+        """INSERT INTO chat_members (chat_id, user_id, last_read_message_id)
+           SELECT $1::bigint, u, COALESCE((SELECT max(id) FROM messages WHERE chat_id = $1::bigint), 0)
+           FROM unnest($2::bigint[]) AS u
+           ON CONFLICT DO NOTHING RETURNING user_id""",
+        chat_id, ids,
+    )
+    added = [r["user_id"] for r in rows]
+    await manager.send_users(added, {"type": "chat_new", "chat_id": chat_id})
+    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"added": len(added)}
+
+
+@router.delete("/chats/{chat_id}/members/me")
+async def leave_group(chat_id: int, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    if chat["type"] != "group":
+        raise HTTPException(400, "Выйти можно только из группы")
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute("DELETE FROM chat_members WHERE chat_id = $1 AND user_id = $2", chat_id, user["id"])
+            heir = await conn.fetchval(
+                "SELECT user_id FROM chat_members WHERE chat_id = $1 ORDER BY (role = 'admin') DESC, joined_at LIMIT 1",
+                chat_id,
+            )
+            if heir is None:
+                await conn.execute("DELETE FROM chats WHERE id = $1", chat_id)
+            elif chat["member_role"] == "owner":
+                await conn.execute(
+                    "UPDATE chat_members SET role = 'owner' WHERE chat_id = $1 AND user_id = $2", chat_id, heir
+                )
+    await manager.send_users([user["id"]], {"type": "chat_removed", "chat_id": chat_id})
+    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"status": "ok"}
+
+
+@router.delete("/chats/{chat_id}/members/{member_id}")
+async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    _require_group_manager(chat)
+    target = await db.pool.fetchval(
+        "SELECT role FROM chat_members WHERE chat_id = $1 AND user_id = $2", chat_id, member_id
+    )
+    if target is None:
+        raise HTTPException(404, "Участник не найден")
+    if member_id == user["id"] or target == "owner" or (target == "admin" and chat["member_role"] != "owner"):
+        raise HTTPException(403, "Нельзя исключить этого участника")
+    await db.pool.execute("DELETE FROM chat_members WHERE chat_id = $1 AND user_id = $2", chat_id, member_id)
+    await manager.send_users([member_id], {"type": "chat_removed", "chat_id": chat_id})
+    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"status": "ok"}
+
+
+# ---------------- сообщения ----------------
+@router.get("/chats/{chat_id}/messages")
+async def history(
+    chat_id: int,
+    before: int | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    user: dict = Depends(current_user),
+):
+    await require_member(chat_id, user["id"])
+    rows = await db.pool.fetch(
+        MESSAGE_SELECT + " WHERE m.chat_id = $1 AND ($2::bigint IS NULL OR m.id < $2) ORDER BY m.id DESC LIMIT $3",
+        chat_id, before, limit + 1,
+    )
+    return {"messages": [msg_out(r) for r in reversed(rows[:limit])], "has_more": len(rows) > limit}
+
+
+@router.post("/chats/{chat_id}/messages")
+async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_user)):
+    if not limits.allow(f"send:{user['id']}", 6, 5):
+        raise HTTPException(429, "Слишком быстро, подождите секунду")
+    chat = await require_member(chat_id, user["id"])
+    text = data.text.strip()
+    image = data.image_url.strip()
+    if not text and not image:
+        raise HTTPException(400, "Пустое сообщение")
+    if image and not storage.is_own_url(image):
+        raise HTTPException(400, "Недопустимая ссылка на картинку")
+    if data.reply_to_id is not None and not await db.pool.fetchval(
+        "SELECT 1 FROM messages WHERE id = $1 AND chat_id = $2", data.reply_to_id, chat_id
+    ):
+        raise HTTPException(400, "Сообщение для ответа не найдено в этом чате")
+
+    async with db.pool.acquire() as conn:
+        async with conn.transaction():
+            message_id = await conn.fetchval(
+                """INSERT INTO messages (chat_id, sender_id, text, image_url, reply_to_id)
+                   VALUES ($1, $2, $3, $4, $5) RETURNING id""",
+                chat_id, user["id"], text, image, data.reply_to_id,
+            )
+            await conn.execute(
+                """UPDATE chat_members SET last_read_message_id = GREATEST(last_read_message_id, $3)
+                   WHERE chat_id = $1 AND user_id = $2""",
+                chat_id, user["id"], message_id,
+            )
+    message = await fetch_message(message_id)
+    await fanout(chat["type"], chat_id, {"type": "message_new", "message": message})
+    return message
+
+
+@router.patch("/messages/{message_id}")
+async def edit_message(message_id: int, data: EditIn, user: dict = Depends(active_user)):
+    row = await db.pool.fetchrow(
+        """SELECT m.chat_id, m.sender_id, m.deleted_at, c.type
+           FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = $1""",
+        message_id,
+    )
+    if not row:
+        raise HTTPException(404, "Сообщение не найдено")
+    await require_member(row["chat_id"], user["id"])
+    if row["sender_id"] != user["id"]:
+        raise HTTPException(403, "Редактировать можно только свои сообщения")
+    if row["deleted_at"] is not None:
+        raise HTTPException(400, "Сообщение удалено")
+    await db.pool.execute(
+        "UPDATE messages SET text = $2, edited_at = now() WHERE id = $1", message_id, data.text.strip()
+    )
+    message = await fetch_message(message_id)
+    await fanout(row["type"], row["chat_id"], {"type": "message_edited", "message": message})
+    return message
+
+
+@router.delete("/messages/{message_id}")
+async def delete_message(message_id: int, user: dict = Depends(active_user)):
+    row = await db.pool.fetchrow(
+        """SELECT m.chat_id, m.sender_id, m.deleted_at, c.type
+           FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = $1""",
+        message_id,
+    )
+    if not row:
+        raise HTTPException(404, "Сообщение не найдено")
+    chat = await require_member(row["chat_id"], user["id"])
+    allowed = (
+        row["sender_id"] == user["id"]
+        or user["role"] == "admin"
+        or (chat["type"] == "group" and chat["member_role"] in ("owner", "admin"))
+    )
+    if not allowed:
+        raise HTTPException(403, "Нет прав на удаление")
+    if row["deleted_at"] is None:
+        await db.pool.execute("UPDATE messages SET deleted_at = now() WHERE id = $1", message_id)
+    await fanout(row["type"], row["chat_id"], {"type": "message_deleted", "chat_id": row["chat_id"], "id": message_id})
+    return {"status": "ok"}
+
+
+@router.post("/chats/{chat_id}/read")
+async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_user)):
+    chat = await require_member(chat_id, user["id"])
+    # Не даём «прочитать» сообщения из будущего или чужого чата
+    upto = await db.pool.fetchval(
+        "SELECT max(id) FROM messages WHERE chat_id = $1 AND id <= $2", chat_id, data.message_id
+    )
+    if upto is None:
+        return {"status": "ok"}
+    changed = await db.pool.fetchval(
+        """UPDATE chat_members SET last_read_message_id = $3
+           WHERE chat_id = $1 AND user_id = $2 AND last_read_message_id < $3 RETURNING 1""",
+        chat_id, user["id"], upto,
+    )
+    if changed and chat["type"] != "global":
+        await manager.send_users(
+            await member_ids(chat_id),
+            {"type": "read", "chat_id": chat_id, "user_id": user["id"], "message_id": upto},
+        )
+    return {"status": "ok"}
