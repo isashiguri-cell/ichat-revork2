@@ -5,12 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#B0357F">
     <title>iChat</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23B0357F'/%3E%3Cpath d='M9 10.5a3.5 3.5 0 0 1 3.5-3.5h7a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1-3.5 3.5H15l-4.5 3.5V20A3.5 3.5 0 0 1 9 16.500z' fill='white'/%3E%3C/svg%3E">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23B0357F'/%3E%3Cpath d='M9 10.5a3.5 3.5 0 0 1 3.5-3.5h7a3.5 3.5 0 0 1 3.5 3.5v6a3.5 3.5 0 0 1-3.5 3.5H15l-4.5 3.5V20A3.5 3.5 0 0 1 9 16.500z' fill='white'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com" rel="stylesheet">
     <script>
-        // Тема применяется до отрисовки, чтобы не было вспышки
         try {
             var p = JSON.parse(localStorage.getItem('ichat.prefs') || '{}');
             var t = p.theme || 'auto';
@@ -54,3 +53,100 @@
                 <label class="field">
                     <span>Пароль</span>
                     <div class="input-wrap">
+                        <input id="a-pass" type="password" autocomplete="current-password" maxlength="128" placeholder="••••••">
+                        <button type="button" id="a-toggle" class="link">Показать</button>
+                    </div>
+                </label>
+                <div class="trap" aria-hidden="true"><input id="a-trap" tabindex="-1" autocomplete="off"></div>
+                <label class="field" id="f-captcha" hidden>
+                    <span id="a-q">Загружаем пример…</span>
+                    <div class="input-wrap">
+                        <input id="a-captcha" inputmode="numeric" autocomplete="off" placeholder="Ответ">
+                        <button type="button" id="a-refresh" class="icon-btn small" aria-label="Обновить пример"></button>
+                    </div>
+                </label>
+                <p id="a-error" class="form-error" role="alert"></p>
+                <button type="submit" id="a-submit" class="btn primary block">Войти</button>
+            </form>
+        </section>
+    </main>
+
+    <!-- Основной экран приложения -->
+    <div id="app" class="app" hidden>
+        <aside class="sidebar">
+            <header class="side-head">
+                <button type="button" id="me-btn" class="me-btn">
+                    <span id="me-avatar"></span>
+                    <span class="me-meta">
+                        <strong id="me-name"></strong>
+                        <small id="me-user"></small>
+                    </span>
+                </button>
+                <div class="side-actions">
+                    <button type="button" id="new-group-btn" class="icon-btn" aria-label="Создать группу" title="Создать группу"></button>
+                    <button type="button" id="settings-btn" class="icon-btn" aria-label="Настройки" title="Настройки"></button>
+                </div>
+            </header>
+            <div class="search-wrap">
+                <span id="search-icon"></span>
+                <input id="search" type="search" placeholder="Поиск по @юзернейму или чатам" autocomplete="off">
+            </div>
+            <div id="search-results" class="chat-list" hidden></div>
+            <div id="chat-list" class="chat-list"></div>
+        </aside>
+
+        <main class="main-pane">
+            <div id="pane-empty" class="pane-empty">
+                <div class="wordmark">iChat</div>
+                <p>Выберите чат слева или найдите собеседника через поиск</p>
+            </div>
+
+            <section id="conv" class="conv" hidden>
+                <header class="conv-head">
+                    <button type="button" id="back-btn" class="icon-btn only-mobile" aria-label="Назад"></button>
+                    <button type="button" id="conv-info" class="conv-info">
+                        <span id="conv-avatar"></span>
+                        <span class="conv-meta">
+                            <strong id="conv-title"></strong>
+                            <small id="conv-sub"></small>
+                        </span>
+                    </button>
+                </header>
+
+                <div id="msg-scroll" class="msg-scroll">
+                    <button type="button" id="load-older" class="btn small" hidden>Загрузить ранние сообщения</button>
+                    <div id="msg-list" class="msg-list"></div>
+                </div>
+
+                <button type="button" id="jump" class="jump-btn" hidden aria-label="Вниз"></button>
+                <div id="frozen-note" class="frozen-note" hidden>Ваш аккаунт заморожен администратором. Отправка сообщений ограничена.</div>
+
+                <div id="composer" class="composer">
+                    <div id="ctx-bar" class="ctx-bar" hidden>
+                        <span id="ctx-icon"></span>
+                        <div class="ctx-body">
+                            <strong id="ctx-title"></strong>
+                            <small id="ctx-snippet"></small>
+                        </div>
+                        <button type="button" id="ctx-close" class="icon-btn small" aria-label="Отменить"></button>
+                    </div>
+                    <div id="attach-bar" class="attach-bar" hidden>
+                        <img id="attach-thumb" alt="">
+                        <span id="attach-name"></span>
+                        <button type="button" id="attach-remove" class="icon-btn small" aria-label="Убрать файл"></button>
+                    </div>
+                    <form id="composer-form" class="composer-form">
+                        <button type="button" id="attach-btn" class="icon-btn" aria-label="Прикрепить фото"></button>
+                        <input id="file-input" type="file" accept="image/*" hidden>
+                        <textarea id="msg-input" rows="1" placeholder="Сообщение…" maxlength="4000"></textarea>
+                        <button type="submit" id="send-btn" class="icon-btn primary" aria-label="Отправить"></button>
+                    </form>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <div id="overlay-root"></div>
+    <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
