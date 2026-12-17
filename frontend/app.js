@@ -272,7 +272,7 @@ function renderMessages(scrollBottom = false) {
     const chat = chats.find(c => c.id === activeChatId);
 
     messages.forEach(m => {
-        const own = m.sender_id === me.id;
+        const own = (m.sender?.id ?? m.sender_id) === me.id;
         const row = document.createElement("div");
         row.className = "msg-row " + (own ? "out" : "in");
 
