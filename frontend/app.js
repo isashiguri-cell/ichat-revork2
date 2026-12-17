@@ -1,3 +1,4 @@
+const API_BASE = "https://onrender.com";
 let authMode = "login", captchaId = "", checkTimer = null, searchTimer = null;
 let me = null, chats = [], activeChatId = null, messages = [], hasMore = false;
 let onlineSet = new Set(), typingMap = new Map();
