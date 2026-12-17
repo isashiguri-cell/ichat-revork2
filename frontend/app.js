@@ -214,7 +214,7 @@ async function openChat(chatId) {
     renderSidebar();
 
     const data = await api("GET", `/api/chats/${chatId}/messages`);
-    messages = Array.isArray(data) ? data : (data.items || []);
+    messages = data.messages || [];
     hasMore = Boolean(data.has_more);
     renderMessages(true);
 
@@ -259,7 +259,7 @@ async function loadOlder() {
     if (!activeChatId || !hasMore || messages.length === 0) return;
     const oldestId = messages[0].id;
     const data = await api("GET", `/api/chats/${activeChatId}/messages?before=${oldestId}`);
-    const older = Array.isArray(data) ? data : (data.items || []);
+    const older = data.messages || [];
     messages = [...older, ...messages];
     hasMore = Boolean(data.has_more);
     renderMessages(false);
@@ -342,7 +342,7 @@ function renderMessages(scrollBottom = false) {
                 acts.appendChild(edBtn);
             }
 
-            if (own || me.is_admin) {
+            if (own || me.role === "admin") {
                 const delBtn = document.createElement("button");
                 delBtn.textContent = "Удалить";
                 delBtn.onclick = async () => {
@@ -452,7 +452,7 @@ function connectWS() {
             clearTimeout(typingMap.get(ev.chat_id));
             typingMap.set(ev.chat_id, setTimeout(() => { typingMap.delete(ev.chat_id); renderHeader(); }, 3000));
             if (ev.chat_id === activeChatId) renderHeader();
-        } else if (ev.type === "message" && ev.message) {
+        } else if (ev.type === "message_new" && ev.message) {
             if (ev.message.chat_id === activeChatId) {
                 if (!messages.some(m => m.id === ev.message.id)) {
                     messages.push(ev.message);
@@ -460,8 +460,10 @@ function connectWS() {
                 }
             }
             loadChats();
-        } else if (ev.type === "message_updated" && ev.chat_id === activeChatId) {
+        } else if ((ev.type === "message_edited" || ev.type === "message_deleted") && (ev.chat_id === activeChatId || ev.message?.chat_id === activeChatId)) {
             openChat(activeChatId);
+        } else if (ev.type === "chat_new" || ev.type === "chat_updated" || ev.type === "chat_removed") {
+            loadChats();
         } else if (ev.type === "user_status" && ev.user_id === me.id) {
             me.status = ev.status;
             paintMe();
@@ -492,7 +494,7 @@ function openModal(tab) {
     tabsEl.innerHTML = `
         <button class="${tab === 'profile' ? 'active' : ''}" onclick="openModal('profile')">Профиль</button>
         <button class="${tab === 'look' ? 'active' : ''}" onclick="openModal('look')">Вид</button>
-        ${me.is_admin ? `<button class="${tab === 'admin' ? 'active' : ''}" onclick="openModal('admin')">Админка</button>` : ""}
+        ${me.role === "admin" ? `<button class="${tab === 'admin' ? 'active' : ''}" onclick="openModal('admin')">Админка</button>` : ""}
     `;
 
     const body = document.getElementById("modal-body");
