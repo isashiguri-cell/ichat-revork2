@@ -23,6 +23,16 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
+    from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # или укажи точный домен вида "https://pages.dev"
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
     title="iChat",
     lifespan=lifespan,
     docs_url="/docs" if settings.debug else None,
