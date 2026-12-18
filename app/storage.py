@@ -1,10 +1,12 @@
-"""Хранение картинок: S3-совместимое хранилище, а если оно не настроено, то локальная папка."""
+"""Хранение картинок: внешний медиа-сервер iChat, S3 или локальная папка."""
 import asyncio
 import io
 import logging
+import os
 import re
 import secrets
 
+import httpx
 from fastapi import HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
 
@@ -12,7 +14,6 @@ from .config import settings
 
 log = logging.getLogger("ichat")
 
-# Формат определяется по содержимому файла, а не по имени и заголовку, которые присылает клиент
 FORMATS = {
     "PNG": (".png", "image/png"),
     "JPEG": (".jpg", "image/jpeg"),
@@ -22,15 +23,22 @@ FORMATS = {
 MAX_PIXELS = 40_000_000
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
+MEDIA_URL = os.environ.get("MEDIA_SERVER_URL", "").strip().rstrip("/")
+MEDIA_KEY = os.environ.get("MEDIA_SERVER_KEY", "").strip()
+USE_MEDIA = bool(MEDIA_URL and MEDIA_KEY)
+
 BASE_URL = settings.s3_public_url.rstrip("/") if settings.use_s3 else "/uploads"
 _OWN_URL = re.compile(rf"^{re.escape(BASE_URL)}/(images|avatars)/[0-9a-f]{{24}}\.(png|jpg|gif|webp)$")
+_MEDIA_URL_RE = re.compile(r"^/api/media/([0-9a-f]{32})$")
 
 _client = None
 
 
 def is_own_url(url: str) -> bool:
     """Принимаем в сообщениях только картинки, которые лежат в нашем хранилище."""
-    return bool(_OWN_URL.fullmatch(url))
+    if not url:
+        return True
+    return bool(_MEDIA_URL_RE.fullmatch(url)) or bool(_OWN_URL.fullmatch(url))
 
 
 def _inspect(data: bytes) -> tuple[str, str]:
@@ -92,6 +100,25 @@ async def save_upload(file: UploadFile, kind: str) -> str:
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(413, f"Максимум {settings.max_upload_bytes // (1024 * 1024)} МБ")
     ext, content_type = await asyncio.to_thread(_inspect, data)
+
+    # 1. Отправка на внешний медиа-сервер ichat-media
+    if USE_MEDIA:
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                res = await client.post(
+                    f"{MEDIA_URL}/api/gw/upload",
+                    headers={"X-Gw-Key": MEDIA_KEY},
+                    files={"file": (f"{kind}{ext}", data, content_type)},
+                )
+            payload = res.json()
+            if res.status_code == 200 and payload.get("ok") and payload.get("id"):
+                return f"/api/media/{payload['id']}"
+        except Exception:
+            log.exception("Не удалось отправить файл на медиа-сервер")
+            raise HTTPException(502, "Не удалось сохранить файл на медиа-сервере")
+        raise HTTPException(502, "Медиа-сервер отклонил загрузку")
+
+    # 2. Запасной вариант — S3 или локальный диск
     key = f"{kind}/{secrets.token_hex(12)}{ext}"
     try:
         await asyncio.to_thread(_write, key, data, content_type)
@@ -102,7 +129,22 @@ async def save_upload(file: UploadFile, kind: str) -> str:
 
 
 async def delete_file(url: str) -> None:
-    if not url or not is_own_url(url):
+    if not url:
+        return
+    m = _MEDIA_URL_RE.fullmatch(url)
+    if m and USE_MEDIA:
+        fid = m.group(1)
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                await client.delete(
+                    f"{MEDIA_URL}/api/gw/file/{fid}",
+                    headers={"X-Gw-Key": MEDIA_KEY},
+                )
+        except Exception:
+            log.warning("Не удалось удалить файл %s с медиа-сервера", url)
+        return
+
+    if not _OWN_URL.fullmatch(url):
         return
     try:
         await asyncio.to_thread(_remove, url[len(BASE_URL) + 1:])
