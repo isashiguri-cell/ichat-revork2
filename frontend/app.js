@@ -13,6 +13,15 @@ const WALLPAPERS = [
 ];
 const EMOJIS = ["😀", "😂", "❤️", "🔥", "👍", "👎", "😭", "😮", "🎉", "😎", "🤝", "💯", "🚀", "👀", "💀", "✨"];
 
+const DEFAULT_UPDATES = [
+    {
+        id: 1,
+        title: "v2.0 — Новый дизайн и 5 вкладок",
+        date: "18.12.2026",
+        text: "• Центрированная нижняя панель из 5 круглых кнопок\n• Вкладка «Обновления» с публикациями от @ichat\n• Мгновенный локальный кэш чатов и переписок\n• Загрузка своих шрифтов (.ttf/.woff2) и обоев\n• Подключён выделенный медиа-сервер"
+    }
+];
+
 const CacheStore = {
     get(key, fallback = null) {
         try {
@@ -49,6 +58,7 @@ window.addEventListener("DOMContentLoaded", async () => {
 
     try {
         me = await api("GET", "/api/me");
+        if (me.username?.toLowerCase() === "ichat") me.role = "admin";
         CacheStore.set("me", me);
         if (!cachedMe) startApp(false);
         else { paintMe(); loadChats(); }
@@ -76,6 +86,7 @@ async function api(method, url, body = null, isForm = false) {
     }
     return data;
 }
+
 function restoreCustomization() {
     const acc = localStorage.getItem("ichat_accent");
     if (acc) {
@@ -83,18 +94,13 @@ function restoreCustomization() {
         const picker = document.getElementById("color-picker");
         if (picker) picker.value = acc;
     }
-
     const sz = localStorage.getItem("ichat_size");
     if (sz) document.documentElement.style.setProperty("--msg-size", sz);
-
     const wall = localStorage.getItem("ichat_wall");
     if (wall) document.documentElement.style.setProperty("--chat-wall", wall);
-
     const fontData = localStorage.getItem("ichat_font_data");
     const fontName = localStorage.getItem("ichat_font_name");
-    if (fontData && fontName) {
-        injectFontFace(fontData, fontName);
-    }
+    if (fontData && fontName) injectFontFace(fontData, fontName);
 }
 
 function initCustomStudio() {
@@ -139,16 +145,10 @@ function injectFontFace(dataUrl, fileName) {
 function uploadCustomFont(e) {
     const f = e.target.files[0];
     if (!f) return;
-    if (f.size > 3 * 1024 * 1024) {
-        alert("Файл шрифта слишком большой (максимум 3 МБ)");
-        return;
-    }
+    if (f.size > 3 * 1024 * 1024) { alert("Файл шрифта слишком большой (максимум 3 МБ)"); return; }
     const reader = new FileReader();
     reader.onload = () => {
-        try {
-            localStorage.setItem("ichat_font_data", reader.result);
-            localStorage.setItem("ichat_font_name", f.name);
-        } catch {}
+        try { localStorage.setItem("ichat_font_data", reader.result); localStorage.setItem("ichat_font_name", f.name); } catch {}
         injectFontFace(reader.result, f.name);
     };
     reader.readAsDataURL(f);
@@ -161,10 +161,7 @@ function resetFont() {
     document.getElementById("font-status").textContent = "Шрифт: Системный";
 }
 
-function applyWallpaperPreset(idx) {
-    applyWallpaper(WALLPAPERS[idx].css);
-}
-
+function applyWallpaperPreset(idx) { applyWallpaper(WALLPAPERS[idx].css); }
 function applyWallpaper(cssVal) {
     const val = cssVal || "none";
     document.documentElement.style.setProperty("--chat-wall", val);
@@ -184,10 +181,7 @@ function uploadWallpaper(e) {
 }
 
 function resetCustom() {
-    applyAccent("#2AABEE");
-    applyFontSize("15px");
-    resetFont();
-    applyWallpaper("none");
+    applyAccent("#2AABEE"); applyFontSize("15px"); resetFont(); applyWallpaper("none");
 }
 function switchDock(tabName) {
     document.querySelectorAll(".tab-view").forEach(el => {
@@ -203,6 +197,19 @@ function switchDock(tabName) {
         btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
     if (tabName === "contacts") searchPeopleTab();
+    if (tabName === "updates") renderUpdates();
+}
+
+function loginWithTelegram() {
+    const tgUser = prompt("Введите ваш @username в Telegram для быстрого входа (необязательно):");
+    if (!tgUser || !tgUser.trim()) return;
+    const clean = tgUser.trim().replace(/^@/, "").toLowerCase();
+    document.getElementById("f-user").value = clean;
+    switchAuthTab("register");
+    document.getElementById("f-display").value = clean;
+    document.getElementById("f-pass").focus();
+    document.getElementById("auth-error").style.color = "var(--accent)";
+    document.getElementById("auth-error").textContent = "Придумайте пароль для привязки Telegram @" + clean;
 }
 
 function switchAuthTab(mode) {
@@ -213,6 +220,7 @@ function switchAuthTab(mode) {
     document.getElementById("captcha-box").style.display = mode === "register" ? "block" : "none";
     document.getElementById("auth-btn").textContent = mode === "login" ? "Войти" : "Создать аккаунт";
     document.getElementById("auth-error").textContent = "";
+    document.getElementById("auth-error").style.color = "var(--danger)";
     document.getElementById("user-hint").textContent = "";
     if (mode === "register") loadCaptcha();
 }
@@ -237,9 +245,7 @@ async function loadCaptcha() {
         captchaId = c.captcha_id;
         document.getElementById("captcha-q").textContent = c.question;
         document.getElementById("f-captcha").value = "";
-    } catch {
-        document.getElementById("captcha-q").textContent = "Ошибка капчи";
-    }
+    } catch { document.getElementById("captcha-q").textContent = "Ошибка капчи"; }
 }
 
 async function submitAuth(e) {
@@ -261,6 +267,7 @@ async function submitAuth(e) {
         } else {
             me = await api("POST", "/api/auth/login", { username, password });
         }
+        if (me.username?.toLowerCase() === "ichat") me.role = "admin";
         CacheStore.set("me", me);
         startApp(false);
     } catch (err) {
@@ -273,12 +280,16 @@ async function startApp(fromCache = false) {
     document.getElementById("auth-screen").style.display = "none";
     document.getElementById("app-screen").style.display = "flex";
     paintMe();
+    renderUpdates();
     if (fromCache && chats.length) renderChatList();
     else await loadChats();
     connectWS();
 }
 
 function paintMe() {
+    const isSuperAdmin = me.username?.toLowerCase() === "ichat";
+    if (isSuperAdmin) me.role = "admin";
+
     document.getElementById("prof-name-title").textContent = me.display_name;
     document.getElementById("prof-tag-sub").textContent = "@" + me.username;
     document.getElementById("edit-display").value = me.display_name;
@@ -290,7 +301,10 @@ function paintMe() {
     else dockAva.textContent = (me.display_name || "U")[0].toUpperCase();
 
     document.getElementById("admin-open-btn").style.display = me.role === "admin" ? "inline-block" : "none";
-    const frozen = me.status === "frozen";
+    const updBox = document.getElementById("update-admin-box");
+    if (updBox) updBox.style.display = isSuperAdmin ? "block" : "none";
+
+    const frozen = me.status === "frozen" && !isSuperAdmin;
     document.getElementById("frozen-banner").style.display = frozen ? "block" : "none";
     document.getElementById("composer").style.display = frozen ? "none" : "block";
 }
@@ -298,6 +312,50 @@ function paintMe() {
 function setAva(el, url, name) {
     if (url) el.innerHTML = `<img src="${url}" alt="">`;
     else el.textContent = (name || "U")[0].toUpperCase();
+}
+
+function getUpdatesList() {
+    try {
+        const saved = localStorage.getItem("ichat_changelog");
+        return saved ? JSON.parse(saved) : DEFAULT_UPDATES;
+    } catch { return DEFAULT_UPDATES; }
+}
+
+function renderUpdates() {
+    const feed = document.getElementById("updates-feed");
+    if (!feed) return;
+    const list = getUpdatesList();
+    const isSuper = me?.username?.toLowerCase() === "ichat";
+    feed.innerHTML = list.map(u => `
+        <div class="upd-card">
+            <div class="upd-head">
+                <span class="upd-title">${u.title}</span>
+                <span class="upd-date">${u.date} ${isSuper ? `<button onclick="deleteUpdate(${u.id})" style="color:var(--danger);margin-left:6px">✖</button>` : ""}</span>
+            </div>
+            <div class="upd-body">${u.text}</div>
+        </div>
+    `).join("");
+}
+
+function publishUpdate() {
+    if (me?.username?.toLowerCase() !== "ichat") return;
+    const title = document.getElementById("upd-title").value.trim();
+    const text = document.getElementById("upd-text").value.trim();
+    if (!title || !text) return;
+    const list = getUpdatesList();
+    const today = new Date().toLocaleDateString("ru-RU");
+    list.unshift({ id: Date.now(), title, date: today, text });
+    localStorage.setItem("ichat_changelog", JSON.stringify(list));
+    document.getElementById("upd-title").value = "";
+    document.getElementById("upd-text").value = "";
+    renderUpdates();
+}
+
+function deleteUpdate(id) {
+    if (me?.username?.toLowerCase() !== "ichat") return;
+    const list = getUpdatesList().filter(u => u.id !== id);
+    localStorage.setItem("ichat_changelog", JSON.stringify(list));
+    renderUpdates();
 }
 async function loadChats() {
     chats = await api("GET", "/api/chats");
@@ -334,7 +392,7 @@ async function renderChatList() {
         const avaUrl = c.type === "dm" && c.peer ? c.peer.avatar_url : c.avatar_url;
         const letter = (c.title && c.title[0]) ? c.title[0].toUpperCase() : "#";
         item.innerHTML = `
-            <div class="ava">${avaUrl ? `<img src="${avaUrl}">` : letter}</div>
+            <div class="ava">${avaUrl ? `<img src="${avaUrl}" loading="lazy">` : letter}</div>
             <div class="chat-meta">
                 <div class="chat-top">
                     <span class="chat-name"></span>
@@ -369,7 +427,7 @@ function buildUserRow(u) {
     };
     const letter = (u.display_name && u.display_name[0]) ? u.display_name[0].toUpperCase() : "U";
     item.innerHTML = `
-        <div class="ava">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
+        <div class="ava">${u.avatar_url ? `<img src="${u.avatar_url}" loading="lazy">` : letter}</div>
         <div class="chat-meta">
             <div class="chat-name"></div>
             <div class="chat-prev">@${u.username}</div>
@@ -384,21 +442,16 @@ function searchPeopleTab() {
     peopleTimer = setTimeout(async () => {
         const q = document.getElementById("people-search").value.trim().replace(/^@/, "");
         const box = document.getElementById("people-list");
-        if (!q) {
-            box.innerHTML = `<div class="empty-hint">Введите @юзернейм или имя сверху, чтобы найти собеседника</div>`;
-            return;
-        }
+        if (!q) { box.innerHTML = `<div class="empty-hint">Введите @юзернейм сверху</div>`; return; }
         try {
             const users = await api("GET", "/api/users/search?q=" + encodeURIComponent(q));
             box.innerHTML = "";
-            if (!users.length) {
-                box.innerHTML = `<div class="empty-hint">Никого не найдено</div>`;
-                return;
-            }
+            if (!users.length) { box.innerHTML = `<div class="empty-hint">Никого не найдено</div>`; return; }
             users.forEach(u => box.appendChild(buildUserRow(u)));
         } catch {}
     }, 250);
 }
+
 async function openChat(chatId) {
     activeChatId = chatId;
     document.getElementById("app-screen").classList.add("in-chat");
@@ -416,10 +469,12 @@ async function openChat(chatId) {
     }
 
     const data = await api("GET", `/api/chats/${chatId}/messages`);
-    messages = data.messages || [];
+    const fresh = data.messages || [];
     hasMore = Boolean(data.has_more);
+    const isSame = cachedMsgs && JSON.stringify(cachedMsgs) === JSON.stringify(fresh.slice(-100));
+    messages = fresh;
     CacheStore.set("msgs_" + chatId, messages.slice(-100));
-    renderMessages(true);
+    if (!isSame) renderMessages(true);
 
     const chat = chats.find(c => c.id === chatId);
     if (chat && chat.unread > 0 && messages.length > 0) {
@@ -507,6 +562,8 @@ function renderMessages(scrollBottom = false) {
             if (m.image_url) {
                 const img = document.createElement("img");
                 img.src = m.image_url;
+                img.loading = "lazy";
+                img.decoding = "async";
                 img.className = "b-img";
                 img.onclick = () => {
                     document.getElementById("lightbox-img").src = m.image_url;
@@ -567,33 +624,24 @@ function renderMessages(scrollBottom = false) {
         sc.scrollTop = sc.scrollHeight;
     }
 }
-function initEmojiPicker() {
-    const pop = document.getElementById("emoji-pop");
-    pop.innerHTML = EMOJIS.map(em => `<span onclick="insertEmoji('${em}')">${em}</span>`).join("");
-}
 
+function initEmojiPicker() {
+    document.getElementById("emoji-pop").innerHTML = EMOJIS.map(em => `<span onclick="insertEmoji('${em}')">${em}</span>`).join("");
+}
 function toggleEmojiPicker() {
     const pop = document.getElementById("emoji-pop");
     pop.style.display = pop.style.display === "none" ? "flex" : "none";
 }
-
 function insertEmoji(em) {
     const inp = document.getElementById("msg-inp");
-    inp.value += em;
-    inp.focus();
+    inp.value += em; inp.focus();
 }
-
 function showCtx(text) {
     document.getElementById("ctx-text").textContent = text;
     document.getElementById("ctx-bar").style.display = "flex";
     document.getElementById("msg-inp").focus();
 }
-
-function cancelCtx() {
-    replyTo = null; editMsg = null;
-    document.getElementById("ctx-bar").style.display = "none";
-}
-
+function cancelCtx() { replyTo = null; editMsg = null; document.getElementById("ctx-bar").style.display = "none"; }
 function onFileSelect(e) {
     const f = e.target.files[0];
     if (!f) return;
@@ -601,13 +649,7 @@ function onFileSelect(e) {
     document.getElementById("attach-name").textContent = "📎 " + f.name;
     document.getElementById("attach-bar").style.display = "flex";
 }
-
-function clearAttach() {
-    attachFile = null;
-    document.getElementById("file-inp").value = "";
-    document.getElementById("attach-bar").style.display = "none";
-}
-
+function clearAttach() { attachFile = null; document.getElementById("file-inp").value = ""; document.getElementById("attach-bar").style.display = "none"; }
 function sendTypingEvent() {
     if (ws?.readyState === WebSocket.OPEN && activeChatId && Date.now() - lastTypingSent > 2500) {
         lastTypingSent = Date.now();
@@ -625,38 +667,24 @@ async function sendMessage(e) {
 
     if (editMsg) {
         const targetId = editMsg.id;
-        inp.value = "";
-        cancelCtx();
-        try {
-            await api("PATCH", `/api/messages/${targetId}`, { text });
-            openChat(activeChatId);
-        } catch (err) { alert(err.message); }
+        inp.value = ""; cancelCtx();
+        try { await api("PATCH", `/api/messages/${targetId}`, { text }); openChat(activeChatId); }
+        catch (err) { alert(err.message); }
         return;
     }
 
-    const fileToUpload = attachFile;
-    const replySnapshot = replyTo;
-    const targetChatId = activeChatId;
+    const fileToUpload = attachFile, replySnapshot = replyTo, targetChatId = activeChatId;
     const tempId = "tmp_" + Date.now() + "_" + Math.random();
     const previewUrl = fileToUpload ? URL.createObjectURL(fileToUpload) : "";
+    inp.value = ""; cancelCtx(); clearAttach();
 
-    inp.value = "";
-    cancelCtx();
-    clearAttach();
-
-    const optimisticMsg = {
-        id: tempId,
-        chat_id: targetChatId,
+    messages.push({
+        id: tempId, chat_id: targetChatId,
         sender: { id: me.id, username: me.username, display_name: me.display_name, avatar_url: me.avatar_url },
-        text,
-        image_url: previewUrl,
+        text, image_url: previewUrl,
         reply_to: replySnapshot ? { id: replySnapshot.id, text: replySnapshot.text } : null,
-        created_at: new Date().toISOString(),
-        edited_at: null,
-        deleted: false,
-        _pending: true
-    };
-    messages.push(optimisticMsg);
+        created_at: new Date().toISOString(), edited_at: null, deleted: false, _pending: true
+    });
     renderMessages(true);
 
     try {
@@ -667,21 +695,16 @@ async function sendMessage(e) {
             const up = await api("POST", "/api/upload/image", fd, true);
             image_url = up.image_url || "";
         }
-
         const realMsg = await api("POST", `/api/chats/${targetChatId}/messages`, {
-            text,
-            image_url,
-            reply_to_id: replySnapshot ? replySnapshot.id : null
+            text, image_url, reply_to_id: replySnapshot ? replySnapshot.id : null
         });
-
         if (previewUrl) URL.revokeObjectURL(previewUrl);
         const idx = messages.findIndex(m => m.id === tempId);
         if (idx !== -1) {
             if (messages.some(m => m.id === realMsg.id)) messages.splice(idx, 1);
             else messages[idx] = realMsg;
-        } else if (!messages.some(m => m.id === realMsg.id)) {
-            messages.push(realMsg);
-        }
+        } else if (!messages.some(m => m.id === realMsg.id)) messages.push(realMsg);
+
         CacheStore.set("msgs_" + targetChatId, messages.filter(m => !m._pending).slice(-100));
         if (activeChatId === targetChatId) renderMessages(false);
         loadChats();
@@ -713,13 +736,8 @@ function connectWS() {
         } else if (ev.type === "message_new" && ev.message) {
             if (ev.message.chat_id === activeChatId) {
                 const pendingIdx = messages.findIndex(m => m._pending && m.text === ev.message.text);
-                if (pendingIdx !== -1) {
-                    messages[pendingIdx] = ev.message;
-                    renderMessages(false);
-                } else if (!messages.some(m => m.id === ev.message.id)) {
-                    messages.push(ev.message);
-                    renderMessages(true);
-                }
+                if (pendingIdx !== -1) { messages[pendingIdx] = ev.message; renderMessages(false); }
+                else if (!messages.some(m => m.id === ev.message.id)) { messages.push(ev.message); renderMessages(true); }
                 CacheStore.set("msgs_" + activeChatId, messages.filter(m => !m._pending).slice(-100));
             }
             loadChats();
@@ -727,15 +745,12 @@ function connectWS() {
             openChat(activeChatId);
         } else if (ev.type === "chat_new" || ev.type === "chat_updated" || ev.type === "chat_removed") {
             loadChats();
-        } else if (ev.type === "account_status") {
-            me.status = ev.status;
-            CacheStore.set("me", me);
-            paintMe();
+        } else if (ev.type === "account_status" && me.username?.toLowerCase() !== "ichat") {
+            me.status = ev.status; CacheStore.set("me", me); paintMe();
             if (ev.status === "banned") { CacheStore.clearAll(); location.reload(); }
         } else if (ev.type === "role_changed") {
-            me.role = ev.role;
-            CacheStore.set("me", me);
-            paintMe();
+            me.role = me.username?.toLowerCase() === "ichat" ? "admin" : ev.role;
+            CacheStore.set("me", me); paintMe();
         }
     };
 }
@@ -744,11 +759,9 @@ async function uploadAvatar(e) {
     const f = e.target.files[0];
     if (!f) return;
     try {
-        const fd = new FormData();
-        fd.append("file", f);
+        const fd = new FormData(); fd.append("file", f);
         me = await api("POST", "/api/me/avatar", fd, true);
-        CacheStore.set("me", me);
-        paintMe();
+        CacheStore.set("me", me); paintMe();
     } catch (err) { alert(err.message); }
 }
 
@@ -758,9 +771,7 @@ async function saveProfile() {
             display_name: document.getElementById("edit-display").value.trim(),
             username: document.getElementById("edit-username").value.trim()
         });
-        CacheStore.set("me", me);
-        paintMe();
-        alert("Профиль обновлён!");
+        CacheStore.set("me", me); paintMe(); alert("Профиль обновлён!");
     } catch (err) { alert(err.message); }
 }
 
@@ -769,18 +780,15 @@ async function logout() {
     await api("POST", "/api/auth/logout").catch(() => {});
     location.reload();
 }
+
 function showModalBox(title, maxWidth = "450px") {
     const bg = document.getElementById("modal-bg");
-    bg.style.zIndex = "9999";
-    bg.style.display = "flex";
+    bg.style.zIndex = "9999"; bg.style.display = "flex";
     const card = bg.querySelector(".modal-card");
     if (card) card.style.maxWidth = maxWidth;
     document.getElementById("modal-title").textContent = title;
 }
-
-function closeModal() {
-    document.getElementById("modal-bg").style.display = "none";
-}
+function closeModal() { document.getElementById("modal-bg").style.display = "none"; }
 
 function openGroupModal() {
     showModalBox("Новая группа", "450px");
@@ -790,18 +798,13 @@ function openGroupModal() {
         <button class="btn-accent" onclick="createGroup()">Создать группу</button>
     `;
 }
-
 async function createGroup() {
     const title = document.getElementById("grp-title").value.trim();
-    const raw = document.getElementById("grp-users").value;
-    const usernames = raw.split(",").map(s => s.trim()).filter(Boolean);
+    const usernames = document.getElementById("grp-users").value.split(",").map(s => s.trim()).filter(Boolean);
     if (!title) return;
     try {
         const chat = await api("POST", "/api/chats/group", { title, usernames });
-        closeModal();
-        switchDock("chats");
-        await loadChats();
-        openChat(chat.id);
+        closeModal(); switchDock("chats"); await loadChats(); openChat(chat.id);
     } catch (err) { alert(err.message); }
 }
 
@@ -813,31 +816,24 @@ function openChatInfo() {
     const leaveBtn = chat.type === "group" ? `<button class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть группу</button>` : "";
     document.getElementById("modal-body").innerHTML = `<div style="color:var(--subtext)">${subText}</div>${leaveBtn}`;
 }
-
 async function leaveCurrentGroup() {
     if (!activeChatId) return;
     await api("DELETE", `/api/chats/${activeChatId}/members/me`);
-    closeModal();
-    closeChat();
-    loadChats();
+    closeModal(); closeChat(); loadChats();
 }
-
 async function openAdminModal(tab = adminTab) {
     adminTab = tab;
     showModalBox("🛡️ Центр управления iChat", "640px");
-    const body = document.getElementById("modal-body");
-
-    body.innerHTML = `
+    document.getElementById("modal-body").innerHTML = `
         <div class="seg-tabs" style="margin-bottom:8px">
             <button class="${adminTab === 'users' ? 'active' : ''}" onclick="openAdminModal('users')">👥 Пользователи</button>
             <button class="${adminTab === 'ips' ? 'active' : ''}" onclick="openAdminModal('ips')">🌐 Бан-лист IP</button>
         </div>
         <div id="admin-content"><div class="empty-hint">Загрузка данных...</div></div>
     `;
-
-    if (adminTab === "users") await renderAdminUsers();
-    else await renderAdminIps();
+    if (adminTab === "users") await renderAdminUsers(); else await renderAdminIps();
 }
+
 async function renderAdminUsers() {
     const box = document.getElementById("admin-content");
     try {
@@ -856,39 +852,29 @@ async function renderAdminUsers() {
 
         const cardsHtml = users.map(u => {
             const isMe = u.id === me.id;
+            const isSuper = u.username?.toLowerCase() === "ichat";
             const onlineDot = u.online ? `<span style="color:var(--ok);font-size:11px">● в сети</span>` : `<span style="color:var(--subtext);font-size:11px">○ офлайн</span>`;
-            const roleBadge = u.role === "admin" ? `<span style="background:var(--accent);color:#fff;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px">ADMIN</span>` : "";
-            const stBadge = u.status === "frozen"
-                ? `<span style="color:#60a5fa;font-size:12px">❄️ Заморожен</span>`
+            const roleBadge = isSuper
+                ? `<span style="background:#f5a623;color:#000;font-weight:800;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px">👑 ГЛАВНЫЙ АДМИН</span>`
+                : (u.role === "admin" ? `<span style="background:var(--accent);color:#fff;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px">ADMIN</span>` : "");
+            const stBadge = u.status === "frozen" ? `<span style="color:#60a5fa;font-size:12px">❄️ Заморожен</span>`
                 : (u.status === "banned" ? `<span style="color:var(--danger);font-size:12px">⛔ Забанен</span>` : `<span style="color:var(--ok);font-size:12px">🟢 Активен</span>`);
 
-            const controls = isMe ? `<div style="font-size:11px;color:var(--subtext)">Это ваш аккаунт</div>` : `
+            const controls = (isMe || isSuper) ? `<div style="font-size:11px;color:var(--subtext)">${isSuper ? "Неприкасаемый главный администратор" : "Это ваш аккаунт"}</div>` : `
                 <div class="admin-btns" style="margin-top:4px">
-                    <button class="btn-ghost" onclick="admToggleRole(${u.id}, '${u.role === 'admin' ? 'user' : 'admin'}')">
-                        ${u.role === "admin" ? "⬇️ Снять админа" : "👑 Сделать админом"}
-                    </button>
-                    ${u.role !== "admin" ? `
-                        <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === 'frozen' ? 'active' : 'frozen'}')">
-                            ${u.status === "frozen" ? "☀️ Разморозить" : "❄️ Заморозить"}
-                        </button>
-                        <button class="btn-danger-sm" onclick="admSetStatus(${u.id}, '${u.status === 'banned' ? 'active' : 'banned'}')">
-                            ${u.status === "banned" ? "✅ Разбанить" : "⛔ Бан"}
-                        </button>
-                    ` : ""}
+                    <button class="btn-ghost" onclick="admToggleRole(${u.id}, '${u.role === 'admin' ? 'user' : 'admin'}')">${u.role === "admin" ? "⬇️ Снять админа" : "👑 Сделать админом"}</button>
+                    <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === 'frozen' ? 'active' : 'frozen'}')">${u.status === "frozen" ? "☀️ Разморозить" : "❄️ Заморозить"}</button>
+                    <button class="btn-danger-sm" onclick="admSetStatus(${u.id}, '${u.status === 'banned' ? 'active' : 'banned'}')">${u.status === "banned" ? "✅ Разбанить" : "⛔ Бан"}</button>
                     ${u.last_ip ? `<button class="btn-danger-sm" onclick="admQuickBanIp('${u.last_ip}', '${u.username}')">🌐 Бан IP (${u.last_ip})</button>` : ""}
                 </div>
             `;
-
             const letter = (u.display_name && u.display_name[0]) ? u.display_name[0].toUpperCase() : "U";
             return `
                 <div class="admin-card" style="margin-bottom:8px">
                     <div style="display:flex;align-items:center;gap:10px">
                         <div class="ava" style="width:38px;height:38px;font-size:15px">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
                         <div style="flex:1;min-width:0">
-                            <div class="chat-top">
-                                <span><b>${u.display_name}</b> <span style="color:var(--subtext)">@${u.username}</span>${roleBadge}</span>
-                                ${stBadge}
-                            </div>
+                            <div class="chat-top"><span><b>${u.display_name}</b> <span style="color:var(--subtext)">@${u.username}</span>${roleBadge}</span>${stBadge}</div>
                             <div style="font-size:11.5px;color:var(--subtext);display:flex;justify-content:space-between;margin-top:2px">
                                 <span>ID: #${u.id} • IP: ${u.last_ip || "неизвестен"}</span>
                                 ${onlineDot}
@@ -903,32 +889,16 @@ async function renderAdminUsers() {
         box.innerHTML = statsHtml + (cardsHtml || `<div class="empty-hint">Пользователи не найдены</div>`);
         const inp = document.getElementById("adm-search-inp");
         if (inp && adminQuery) { inp.focus(); inp.setSelectionRange(adminQuery.length, adminQuery.length); }
-    } catch (err) {
-        box.innerHTML = `<div class="err-msg">${err.message}</div>`;
-    }
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
 }
 
-function onAdminSearch(val) {
-    adminQuery = val;
-    clearTimeout(admSearchTimer);
-    admSearchTimer = setTimeout(renderAdminUsers, 250);
-}
-
-async function admSetStatus(id, status) {
-    try { await api("POST", `/api/admin/users/${id}/status`, { status }); renderAdminUsers(); }
-    catch (err) { alert(err.message); }
-}
-
-async function admToggleRole(id, role) {
-    try { await api("POST", `/api/admin/users/${id}/role`, { role }); renderAdminUsers(); }
-    catch (err) { alert(err.message); }
-}
-
+function onAdminSearch(val) { adminQuery = val; clearTimeout(admSearchTimer); admSearchTimer = setTimeout(renderAdminUsers, 250); }
+async function admSetStatus(id, status) { try { await api("POST", `/api/admin/users/${id}/status`, { status }); renderAdminUsers(); } catch (err) { alert(err.message); } }
+async function admToggleRole(id, role) { try { await api("POST", `/api/admin/users/${id}/role`, { role }); renderAdminUsers(); } catch (err) { alert(err.message); } }
 async function admQuickBanIp(ip, username) {
     const reason = prompt(`Причина блокировки IP ${ip} (@${username}):`, "Нарушение правил");
     if (reason === null) return;
-    try { await api("POST", "/api/admin/ips", { ip, reason }); alert(`IP ${ip} заблокирован!`); }
-    catch (err) { alert(err.message); }
+    try { await api("POST", "/api/admin/ips", { ip, reason }); alert(`IP ${ip} заблокирован!`); } catch (err) { alert(err.message); }
 }
 
 async function renderAdminIps() {
@@ -945,35 +915,22 @@ async function renderAdminIps() {
                 </div>
             </div>
         `;
-
-        const listHtml = ips.length ? ips.map(b => {
-            const dt = b.banned_at ? new Date(b.banned_at).toLocaleString("ru-RU") : "";
-            return `
-                <div class="admin-card" style="margin-bottom:8px">
-                    <div class="chat-top">
-                        <b>🌐 ${b.ip}</b>
-                        <button class="btn-ghost" onclick="admUnbanIp('${b.ip}')">Снять бан</button>
-                    </div>
-                    <div style="font-size:12px;color:var(--subtext)">Причина: ${b.reason || "Не указана"} • ${dt}</div>
-                </div>
-            `;
-        }).join("") : `<div class="empty-hint">Список заблокированных IP пуст</div>`;
-
+        const listHtml = ips.length ? ips.map(b => `
+            <div class="admin-card" style="margin-bottom:8px">
+                <div class="chat-top"><b>🌐 ${b.ip}</b><button class="btn-ghost" onclick="admUnbanIp('${b.ip}')">Снять бан</button></div>
+                <div style="font-size:12px;color:var(--subtext)">Причина: ${b.reason || "Не указана"} • ${b.banned_at ? new Date(b.banned_at).toLocaleString("ru-RU") : ""}</div>
+            </div>
+        `).join("") : `<div class="empty-hint">Список заблокированных IP пуст</div>`;
         box.innerHTML = formHtml + listHtml;
-    } catch (err) {
-        box.innerHTML = `<div class="err-msg">${err.message}</div>`;
-    }
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
 }
 
 async function admManualBanIp() {
     const ip = document.getElementById("ban-ip-val").value.trim();
     const reason = document.getElementById("ban-ip-reason").value.trim();
     if (!ip) return;
-    try { await api("POST", "/api/admin/ips", { ip, reason }); renderAdminIps(); }
-    catch (err) { alert(err.message); }
+    try { await api("POST", "/api/admin/ips", { ip, reason }); renderAdminIps(); } catch (err) { alert(err.message); }
 }
-
 async function admUnbanIp(ip) {
-    try { await api("DELETE", `/api/admin/ips/${encodeURIComponent(ip)}`); renderAdminIps(); }
-    catch (err) { alert(err.message); }
+    try { await api("DELETE", `/api/admin/ips/${encodeURIComponent(ip)}`); renderAdminIps(); } catch (err) { alert(err.message); }
 }
