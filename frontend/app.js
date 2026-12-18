@@ -398,7 +398,8 @@ function closeChat() {
 
 function renderHeader() {
     const chat = chats.find(c => c.id === activeChatId);
-    if (!chat) return;
+    if (!chat) return;const pin = document.getElementById("global-pin");
+if (pin) pin.style.display = chat.type === "global" ? "flex" : "none";
     document.getElementById("chat-title").textContent = chat.title;
     const avaUrl = chat.type === "dm" && chat.peer ? chat.peer.avatar_url : chat.avatar_url;
     setAva(document.getElementById("chat-ava"), avaUrl, chat.title);
