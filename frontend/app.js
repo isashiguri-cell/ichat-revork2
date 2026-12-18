@@ -415,8 +415,9 @@ async function sendMessage(e) {
         if (attachFile) {
             const fd = new FormData();
             fd.append("file", attachFile);
-            const up = await api("POST", "/api/uploads", fd, true);
-            image_url = up.url || "";
+            const up = await api("POST", "/api/upload/image", fd, true);
+            image_url = up.image_url || "";
+
         }
 
         const msg = await api("POST", `/api/chats/${activeChatId}/messages`, {
