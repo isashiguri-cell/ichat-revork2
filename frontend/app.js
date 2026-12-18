@@ -547,8 +547,7 @@ async function uploadAva(e) {
     if (!f) return;
     const fd = new FormData();
     fd.append("file", f);
-    const up = await api("POST", "/api/uploads", fd, true);
-    me = await api("PATCH", "/api/me", { avatar_url: up.url });
+    me = await api("POST", "/api/me/avatar", fd, true);
     paintMe();
     openModal("profile");
 }
