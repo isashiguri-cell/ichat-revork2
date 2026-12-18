@@ -25,12 +25,10 @@ async def init() -> None:
         min_size=1,
         max_size=10,
         command_timeout=30,
-        # Пулеры Neon/Supabase (pgbouncer) не поддерживают кэш подготовленных запросов
         statement_cache_size=0,
     )
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-       async with pool.acquire() as conn:
-        # Блокировка, чтобы два одновременно стартующих процесса не создавали схему вместе
+    async with pool.acquire() as conn:
         await conn.execute("SELECT pg_advisory_lock(7000)")
         try:
             await conn.execute(schema)
@@ -38,3 +36,7 @@ async def init() -> None:
         finally:
             await conn.execute("SELECT pg_advisory_unlock(7000)")
 
+
+async def close() -> None:
+    if pool is not None:
+        await pool.close()
