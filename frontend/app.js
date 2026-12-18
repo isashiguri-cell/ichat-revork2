@@ -13,15 +13,48 @@ const WALLPAPERS = [
 ];
 const EMOJIS = ["😀", "😂", "❤️", "🔥", "👍", "👎", "😭", "😮", "🎉", "😎", "🤝", "💯", "🚀", "👀", "💀", "✨"];
 
+const CacheStore = {
+    get(key, fallback = null) {
+        try {
+            const raw = localStorage.getItem("ichat_c_" + key);
+            return raw ? JSON.parse(raw) : fallback;
+        } catch { return fallback; }
+    },
+    set(key, val) {
+        try { localStorage.setItem("ichat_c_" + key, JSON.stringify(val)); } catch {}
+    },
+    clearAll() {
+        try {
+            Object.keys(localStorage)
+                .filter(k => k.startsWith("ichat_c_"))
+                .forEach(k => localStorage.removeItem(k));
+        } catch {}
+    }
+};
+
 window.addEventListener("DOMContentLoaded", async () => {
     restoreCustomization();
     initCustomStudio();
     initEmojiPicker();
+    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+    }
+
+    const cachedMe = CacheStore.get("me");
+    if (cachedMe) {
+        me = cachedMe;
+        chats = CacheStore.get("chats", []);
+        startApp(true);
+    }
 
     try {
         me = await api("GET", "/api/me");
-        startApp();
+        CacheStore.set("me", me);
+        if (!cachedMe) startApp(false);
+        else { paintMe(); loadChats(); }
     } catch {
+        CacheStore.clearAll();
+        document.getElementById("app-screen").style.display = "none";
         document.getElementById("auth-screen").style.display = "flex";
     }
 });
@@ -43,7 +76,6 @@ async function api(method, url, body = null, isForm = false) {
     }
     return data;
 }
-
 function restoreCustomization() {
     const acc = localStorage.getItem("ichat_accent");
     if (acc) {
@@ -229,18 +261,20 @@ async function submitAuth(e) {
         } else {
             me = await api("POST", "/api/auth/login", { username, password });
         }
-        startApp();
+        CacheStore.set("me", me);
+        startApp(false);
     } catch (err) {
         errEl.textContent = err.message;
         if (authMode === "register") loadCaptcha();
     }
 }
 
-async function startApp() {
+async function startApp(fromCache = false) {
     document.getElementById("auth-screen").style.display = "none";
     document.getElementById("app-screen").style.display = "flex";
     paintMe();
-    await loadChats();
+    if (fromCache && chats.length) renderChatList();
+    else await loadChats();
     connectWS();
 }
 
@@ -267,6 +301,7 @@ function setAva(el, url, name) {
 }
 async function loadChats() {
     chats = await api("GET", "/api/chats");
+    CacheStore.set("chats", chats);
     renderChatList();
     const totalUnread = chats.reduce((s, c) => s + (c.unread || 0), 0);
     const badge = document.getElementById("dock-badge");
@@ -364,7 +399,6 @@ function searchPeopleTab() {
         } catch {}
     }, 250);
 }
-
 async function openChat(chatId) {
     activeChatId = chatId;
     document.getElementById("app-screen").classList.add("in-chat");
@@ -375,14 +409,22 @@ async function openChat(chatId) {
     renderHeader();
     renderChatList();
 
+    const cachedMsgs = CacheStore.get("msgs_" + chatId);
+    if (cachedMsgs) {
+        messages = cachedMsgs;
+        renderMessages(true);
+    }
+
     const data = await api("GET", `/api/chats/${chatId}/messages`);
     messages = data.messages || [];
     hasMore = Boolean(data.has_more);
+    CacheStore.set("msgs_" + chatId, messages.slice(-100));
     renderMessages(true);
 
     const chat = chats.find(c => c.id === chatId);
     if (chat && chat.unread > 0 && messages.length > 0) {
         chat.unread = 0;
+        CacheStore.set("chats", chats);
         renderChatList();
         api("POST", `/api/chats/${chatId}/read`, { message_id: messages[messages.length - 1].id }).catch(() => {});
     }
@@ -419,6 +461,7 @@ function renderHeader() {
         sub.className = "head-sub";
     }
 }
+
 async function loadOlder() {
     if (!activeChatId || !hasMore || messages.length === 0) return;
     const oldestId = messages[0].id;
@@ -427,7 +470,6 @@ async function loadOlder() {
     hasMore = Boolean(data.has_more);
     renderMessages(false);
 }
-
 function renderMessages(scrollBottom = false) {
     document.getElementById("load-more-btn").style.display = hasMore ? "inline-block" : "none";
     const list = document.getElementById("msg-list");
@@ -525,7 +567,6 @@ function renderMessages(scrollBottom = false) {
         sc.scrollTop = sc.scrollHeight;
     }
 }
-
 function initEmojiPicker() {
     const pop = document.getElementById("emoji-pop");
     pop.innerHTML = EMOJIS.map(em => `<span onclick="insertEmoji('${em}')">${em}</span>`).join("");
@@ -641,6 +682,7 @@ async function sendMessage(e) {
         } else if (!messages.some(m => m.id === realMsg.id)) {
             messages.push(realMsg);
         }
+        CacheStore.set("msgs_" + targetChatId, messages.filter(m => !m._pending).slice(-100));
         if (activeChatId === targetChatId) renderMessages(false);
         loadChats();
     } catch (err) {
@@ -678,6 +720,7 @@ function connectWS() {
                     messages.push(ev.message);
                     renderMessages(true);
                 }
+                CacheStore.set("msgs_" + activeChatId, messages.filter(m => !m._pending).slice(-100));
             }
             loadChats();
         } else if ((ev.type === "message_edited" || ev.type === "message_deleted") && (ev.chat_id === activeChatId || ev.message?.chat_id === activeChatId)) {
@@ -686,10 +729,12 @@ function connectWS() {
             loadChats();
         } else if (ev.type === "account_status") {
             me.status = ev.status;
+            CacheStore.set("me", me);
             paintMe();
-            if (ev.status === "banned") location.reload();
+            if (ev.status === "banned") { CacheStore.clearAll(); location.reload(); }
         } else if (ev.type === "role_changed") {
             me.role = ev.role;
+            CacheStore.set("me", me);
             paintMe();
         }
     };
@@ -702,6 +747,7 @@ async function uploadAvatar(e) {
         const fd = new FormData();
         fd.append("file", f);
         me = await api("POST", "/api/me/avatar", fd, true);
+        CacheStore.set("me", me);
         paintMe();
     } catch (err) { alert(err.message); }
 }
@@ -712,26 +758,32 @@ async function saveProfile() {
             display_name: document.getElementById("edit-display").value.trim(),
             username: document.getElementById("edit-username").value.trim()
         });
+        CacheStore.set("me", me);
         paintMe();
         alert("Профиль обновлён!");
     } catch (err) { alert(err.message); }
 }
 
 async function logout() {
+    CacheStore.clearAll();
     await api("POST", "/api/auth/logout").catch(() => {});
     location.reload();
 }
+function showModalBox(title, maxWidth = "450px") {
+    const bg = document.getElementById("modal-bg");
+    bg.style.zIndex = "9999";
+    bg.style.display = "flex";
+    const card = bg.querySelector(".modal-card");
+    if (card) card.style.maxWidth = maxWidth;
+    document.getElementById("modal-title").textContent = title;
+}
 
 function closeModal() {
-    const bg = document.getElementById("modal-bg");
-    bg.style.display = "none";
-    const card = bg.querySelector(".modal-card");
-    if (card) card.style.maxWidth = "450px";
+    document.getElementById("modal-bg").style.display = "none";
 }
 
 function openGroupModal() {
-    document.getElementById("modal-bg").style.display = "flex";
-    document.getElementById("modal-title").textContent = "Новая группа";
+    showModalBox("Новая группа", "450px");
     document.getElementById("modal-body").innerHTML = `
         <input id="grp-title" type="text" placeholder="Название группы" maxlength="60">
         <input id="grp-users" type="text" placeholder="Участники через запятую (@user1, @user2)">
@@ -756,8 +808,7 @@ async function createGroup() {
 function openChatInfo() {
     const chat = chats.find(c => c.id === activeChatId);
     if (!chat) return;
-    document.getElementById("modal-bg").style.display = "flex";
-    document.getElementById("modal-title").textContent = chat.title;
+    showModalBox(chat.title, "450px");
     const subText = chat.type === "dm" && chat.peer ? "@" + chat.peer.username : `${chat.member_count || 0} участников`;
     const leaveBtn = chat.type === "group" ? `<button class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть группу</button>` : "";
     document.getElementById("modal-body").innerHTML = `<div style="color:var(--subtext)">${subText}</div>${leaveBtn}`;
@@ -770,14 +821,10 @@ async function leaveCurrentGroup() {
     closeChat();
     loadChats();
 }
+
 async function openAdminModal(tab = adminTab) {
     adminTab = tab;
-    const bg = document.getElementById("modal-bg");
-    bg.style.display = "flex";
-    const card = bg.querySelector(".modal-card");
-    if (card) card.style.maxWidth = "640px";
-
-    document.getElementById("modal-title").textContent = "🛡️ Центр управления iChat";
+    showModalBox("🛡️ Центр управления iChat", "640px");
     const body = document.getElementById("modal-body");
 
     body.innerHTML = `
@@ -791,7 +838,6 @@ async function openAdminModal(tab = adminTab) {
     if (adminTab === "users") await renderAdminUsers();
     else await renderAdminIps();
 }
-
 async function renderAdminUsers() {
     const box = document.getElementById("admin-content");
     try {
