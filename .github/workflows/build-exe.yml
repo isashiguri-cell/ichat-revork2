@@ -58,7 +58,7 @@ jobs:
               }
             });
 
-            win.loadURL('https://onrender.com');
+            win.loadURL('https://ichat-revork2.onrender.com');
 
             win.webContents.setWindowOpenHandler(({ url }) => {
               shell.openExternal(url);
