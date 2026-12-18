@@ -1,0 +1,82 @@
+name: Build iChat Windows EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Prepare Electron Desktop App
+        shell: pwsh
+        run: |
+          mkdir desktop-app
+          cd desktop-app
+
+          @'
+          {
+            "name": "ichat-desktop",
+            "version": "2.0.0",
+            "description": "iChat Desktop Client",
+            "main": "main.js",
+            "scripts": {
+              "build": "electron-builder --win portable"
+            },
+            "build": {
+              "appId": "com.ichat.desktop",
+              "productName": "iChat",
+              "win": {
+                "target": "portable"
+              }
+            }
+          }
+          '@ | Out-File -Encoding utf8 package.json
+
+          @'
+          const { app, BrowserWindow, shell } = require('electron');
+
+          function createWindow() {
+            const win = new BrowserWindow({
+              width: 1200,
+              height: 800,
+              minWidth: 420,
+              minHeight: 600,
+              title: 'iChat',
+              backgroundColor: '#0f0f17',
+              autoHideMenuBar: true,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false
+              }
+            });
+
+            win.loadURL('https://onrender.com');
+
+            win.webContents.setWindowOpenHandler(({ url }) => {
+              shell.openExternal(url);
+              return { action: 'deny' };
+            });
+          }
+
+          app.whenReady().then(createWindow);
+          app.on('window-all-closed', () => {
+            if (process.platform !== 'darwin') app.quit();
+          });
+          '@ | Out-File -Encoding utf8 main.js
+
+          npm install --save-dev electron electron-builder
+          npm run build
+
+      - name: Upload iChat.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: iChat-Windows-EXE
+          path: desktop-app/dist/*.exe
