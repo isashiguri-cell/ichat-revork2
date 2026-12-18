@@ -4,14 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>iChat</title>
-    <link rel="stylesheet" href="/static/style.css?v=4">
+    <link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
+    <!-- ЭКРАН ВХОДА / РЕГИСТРАЦИИ -->
     <div id="auth-screen" class="auth-wrap">
         <div class="auth-card">
             <div class="tg-logo">iC</div>
             <h1>iChat</h1>
-            <p class="auth-sub">Мессенджер с кастомизацией</p>
+            <p class="auth-sub">Мессенджер нового поколения</p>
 
             <div class="seg-tabs">
                 <button id="tab-login" class="active" onclick="switchAuthTab('login')">Вход</button>
@@ -19,7 +20,7 @@
             </div>
 
             <form id="auth-form" onsubmit="submitAuth(event)">
-                <input id="f-display" type="text" placeholder="Имя в чате" style="display:none">
+                <input id="f-display" type="text" placeholder="Ваше имя в чате" style="display:none">
                 <input id="f-user" type="text" placeholder="@username" oninput="checkUsername(this.value)" required>
                 <div id="user-hint" class="hint"></div>
                 <input id="f-pass" type="password" placeholder="Пароль" required>
@@ -37,21 +38,29 @@
                 <button type="submit" id="auth-btn" class="btn-accent">Войти</button>
             </form>
 
+            <!-- Опциональный вход через Telegram -->
+            <div class="tg-auth-divider"><span>или по желанию</span></div>
+            <button type="button" class="btn-tg-login" onclick="loginWithTelegram()">
+                <span>✈️</span> Войти через Telegram
+            </button>
+
             <p class="thanks-note">
-                Спасибо <a href="https://pages.dev" target="_blank" rel="noopener">riddy.pages.dev</a> за серверы хранения
+                Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения
             </p>
         </div>
     </div>
 
+    <!-- ГЛАВНОЕ ПРИЛОЖЕНИЕ -->
     <div id="app-screen" class="tg-shell" style="display:none">
         <aside class="left-column">
+            <!-- ВКЛАДКА 1: ЧАТЫ -->
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
                         <h2>Чаты</h2>
                         <span id="ws-pill" class="ws-pill"></span>
                     </div>
-                    <button class="circle-action" onclick="openGroupModal()">✏️</button>
+                    <button class="circle-action" title="Создать группу" onclick="openGroupModal()">✏️</button>
                 </header>
                 <div class="search-wrap">
                     <input id="search-input" type="text" placeholder="🔍 Поиск чатов и @людей..." oninput="onSearch()">
@@ -59,10 +68,11 @@
                 <div id="chat-list" class="scroll-area"></div>
             </section>
 
+            <!-- ВКЛАДКА 2: КОНТАКТЫ -->
             <section id="view-contacts" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Контакты</h2>
-                    <button class="circle-action" onclick="openGroupModal()">👥</button>
+                    <button class="circle-action" title="Новая группа" onclick="openGroupModal()">👥</button>
                 </header>
                 <div class="search-wrap">
                     <input id="people-search" type="text" placeholder="🔍 Найти по @username..." oninput="searchPeopleTab()">
@@ -72,9 +82,26 @@
                 </div>
             </section>
 
+            <!-- ВКЛАДКА 3: СПИСОК ОБНОВЛЕНИЙ (5-Я КРУГЛАЯ КНОПКА) -->
+            <section id="view-updates" class="tab-view" style="display:none">
+                <header class="top-bar">
+                    <h2>Обновления</h2>
+                    <span class="ver-pill">v2.0</span>
+                </header>
+                <div class="scroll-area custom-pad">
+                    <div id="update-admin-box" class="card-block" style="display:none">
+                        <div class="card-label">✍️ Опубликовать обновление (только @ichat)</div>
+                        <input id="upd-title" type="text" placeholder="Версия / Заголовок (напр. v2.1 — Новый дизайн)" style="margin-bottom:8px">
+                        <textarea id="upd-text" rows="3" placeholder="Что нового в этом обновлении?"></textarea>
+                        <button class="btn-accent" style="margin-top:8px" onclick="publishUpdate()">Опубликовать</button>
+                    </div>
+                    <div id="updates-feed"></div>
+                </div>
+            </section>
+            <!-- ВКЛАДКА 4: КАСТОМИЗАЦИЯ -->
             <section id="view-custom" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Кастомизация</h2>
+                    <h2>Дизайн</h2>
                     <button class="btn-ghost" onclick="resetCustom()">Сбросить</button>
                 </header>
                 <div class="scroll-area custom-pad">
@@ -113,6 +140,8 @@
                     </div>
                 </div>
             </section>
+
+            <!-- ВКЛАДКА 5: ПРОФИЛЬ -->
             <section id="view-profile" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Профиль</h2>
@@ -138,30 +167,12 @@
                     <button class="btn-danger-full" onclick="logout()">Выйти</button>
                 </div>
             </section>
-
-            <nav class="bottom-dock">
-                <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
-                    <div class="dock-circle">💬<span id="dock-badge" class="dock-badge" style="display:none">0</span></div>
-                    <span>Чаты</span>
-                </button>
-                <button class="dock-item" data-tab="contacts" onclick="switchDock('contacts')">
-                    <div class="dock-circle">👥</div>
-                    <span>Контакты</span>
-                </button>
-                <button class="dock-item" data-tab="custom" onclick="switchDock('custom')">
-                    <div class="dock-circle">🎨</div>
-                    <span>Дизайн</span>
-                </button>
-                <button class="dock-item" data-tab="profile" onclick="switchDock('profile')">
-                    <div class="dock-circle" id="dock-ava-circle">👤</div>
-                    <span>Профиль</span>
-                </button>
-            </nav>
         </aside>
 
+        <!-- ПРАВАЯ ПАНЕЛЬ: ОКНО ПЕРЕПИСКИ -->
         <main class="chat-stage" id="chat-stage">
             <div id="empty-pane" class="stage-empty">
-                <div class="empty-pill">Выберите чат слева</div>
+                <div class="empty-pill">Выберите чат слева, чтобы начать общение</div>
             </div>
 
             <div id="conv-pane" class="conv-wrap" style="display:none">
@@ -177,7 +188,7 @@
                 </header>
 
                 <div id="global-pin" class="global-pin" style="display:none">
-                    <span>📌 Спасибо <a href="https://pages.dev" target="_blank" rel="noopener">riddy.pages.dev</a> за серверы хранения</span>
+                    <span>📌 Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения</span>
                 </div>
 
                 <div id="msg-scroll" class="msg-scroll">
@@ -210,8 +221,33 @@
                 </div>
             </div>
         </main>
+
+        <!-- ЦЕНТРИРОВАННАЯ НИЖНЯЯ ПАНЕЛЬ ИЗ 5 КРУГЛЫХ КНОПОК -->
+        <nav class="bottom-dock-center">
+            <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
+                <div class="dock-circle">💬<span id="dock-badge" class="dock-badge" style="display:none">0</span></div>
+                <span>Чаты</span>
+            </button>
+            <button class="dock-item" data-tab="contacts" onclick="switchDock('contacts')">
+                <div class="dock-circle">👥</div>
+                <span>Контакты</span>
+            </button>
+            <button class="dock-item" data-tab="updates" onclick="switchDock('updates')">
+                <div class="dock-circle">📢</div>
+                <span>Обновы</span>
+            </button>
+            <button class="dock-item" data-tab="custom" onclick="switchDock('custom')">
+                <div class="dock-circle">🎨</div>
+                <span>Дизайн</span>
+            </button>
+            <button class="dock-item" data-tab="profile" onclick="switchDock('profile')">
+                <div class="dock-circle" id="dock-ava-circle">👤</div>
+                <span>Профиль</span>
+            </button>
+        </nav>
     </div>
 
+    <!-- МОДАЛЬНОЕ ОКНО -->
     <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this) closeModal()">
         <div class="modal-card">
             <div class="modal-head">
@@ -222,10 +258,11 @@
         </div>
     </div>
 
+    <!-- ПРОСМОТР КАРТИНОК -->
     <div id="lightbox" class="lightbox" style="display:none" onclick="this.style.display='none'">
         <img id="lightbox-img" src="" alt="">
     </div>
 
-    <script src="/static/app.js?v=4"></script>
+    <script src="/static/app.js?v=5"></script>
 </body>
 </html>
