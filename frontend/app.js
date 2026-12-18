@@ -2,6 +2,7 @@ let authMode = "login", captchaId = "", checkTimer = null, searchTimer = null, p
 let me = null, chats = [], activeChatId = null, messages = [], hasMore = false;
 let onlineSet = new Set(), typingMap = new Map();
 let replyTo = null, editMsg = null, attachFile = null, ws = null, lastTypingSent = 0;
+let adminTab = "users", adminQuery = "", admSearchTimer = null;
 
 const ACCENTS = ["#2AABEE", "#3dd68c", "#ff5c77", "#f5a623", "#a855f7", "#ec4899"];
 const WALLPAPERS = [
@@ -641,10 +642,13 @@ function connectWS() {
             openChat(activeChatId);
         } else if (ev.type === "chat_new" || ev.type === "chat_updated" || ev.type === "chat_removed") {
             loadChats();
-        } else if (ev.type === "user_status" && ev.user_id === me.id) {
+        } else if (ev.type === "account_status") {
             me.status = ev.status;
             paintMe();
             if (ev.status === "banned") location.reload();
+        } else if (ev.type === "role_changed") {
+            me.role = ev.role;
+            paintMe();
         }
     };
 }
@@ -676,7 +680,12 @@ async function logout() {
     location.reload();
 }
 
-function closeModal() { document.getElementById("modal-bg").style.display = "none"; }
+function closeModal() {
+    const bg = document.getElementById("modal-bg");
+    bg.style.display = "none";
+    const card = bg.querySelector(".modal-card");
+    if (card) card.style.maxWidth = "450px";
+}
 
 function openGroupModal() {
     document.getElementById("modal-bg").style.display = "flex";
@@ -719,32 +728,209 @@ async function leaveCurrentGroup() {
     closeChat();
     loadChats();
 }
-
-async function openAdminModal() {
-    document.getElementById("modal-bg").style.display = "flex";
-    document.getElementById("modal-title").textContent = "Админ-панель";
-    const body = document.getElementById("modal-body");
-    body.innerHTML = "Загрузка...";
-    const data = await api("GET", "/api/admin/overview");
-    const usersHtml = (data.users || []).map(u => {
-        const stLabel = u.status === "frozen" ? "❄️ Заморожен" : (u.status === "banned" ? "⛔ Бан" : "🟢 Активен");
-        const btns = u.id === me.id ? "" : `
-            <div class="admin-btns">
-                <button class="btn-ghost" onclick="admUser(${u.id}, '${u.status === 'frozen' ? 'active' : 'frozen'}')">${u.status === "frozen" ? "Разморозить" : "❄️ Заморозить"}</button>
-                <button class="btn-danger-sm" onclick="admUser(${u.id}, '${u.status === 'banned' ? 'active' : 'banned'}')">${u.status === "banned" ? "Разбанить" : "⛔ Бан"}</button>
-                ${u.last_ip ? `<button class="btn-danger-sm" onclick="admBanIp('${u.last_ip}')">🌐 Бан IP</button>` : ""}
-            </div>
-        `;
-        return `<div class="admin-card"><div class="chat-top"><span><b>${u.display_name}</b> (@${u.username})</span><span>${stLabel}</span></div><div style="font-size:12px;color:var(--subtext)">IP: ${u.last_ip || "—"}</div>${btns}</div>`;
-    }).join("");
-
-    const ipsHtml = (data.banned_ips || []).length
-        ? data.banned_ips.map(b => `<div class="admin-card"><div class="chat-top"><span>${b.ip}</span><button class="btn-ghost" onclick="admUnbanIp('${b.ip}')">Разбанить</button></div></div>`).join("")
-        : "Нет заблокированных IP";
-
-    body.innerHTML = `<div class="card-label">Пользователи</div>${usersHtml}<div class="card-label" style="margin-top:8px">Заблокированные IP</div>${ipsHtml}`;
+function initEmojiPicker() {
+    const pop = document.getElementById("emoji-pop");
+    pop.innerHTML = EMOJIS.map(em => `<span onclick="insertEmoji('${em}')">${em}</span>`).join("");
 }
 
-async function admUser(id, status) { await api("PATCH", `/api/admin/users/${id}`, { status }); openAdminModal(); }
-async function admBanIp(ip) { await api("POST", "/api/admin/ip-bans", { ip }); openAdminModal(); }
-async function admUnbanIp(ip) { await api("DELETE", `/api/admin/ip-bans/${encodeURIComponent(ip)}`); openAdminModal(); }
+function toggleEmojiPicker() {
+    const pop = document.getElementById("emoji-pop");
+    pop.style.display = pop.style.display === "none" ? "flex" : "none";
+}
+
+function insertEmoji(em) {
+    const inp = document.getElementById("msg-inp");
+    inp.value += em;
+    inp.focus();
+}
+
+function showCtx(text) {
+    document.getElementById("ctx-text").textContent = text;
+    document.getElementById("ctx-bar").style.display = "flex";
+    document.getElementById("msg-inp").focus();
+}
+
+function cancelCtx() {
+    replyTo = null; editMsg = null;
+    document.getElementById("ctx-bar").style.display = "none";
+}
+
+function onFileSelect(e) {
+    const f = e.target.files[0];
+    if (!f) return;
+    attachFile = f;
+    document.getElementById("attach-name").textContent = "📎 " + f.name;
+    document.getElementById("attach-bar").style.display = "flex";
+}
+
+function clearAttach() {
+    attachFile = null;
+    document.getElementById("file-inp").value = "";
+    document.getElementById("attach-bar").style.display = "none";
+}
+
+function sendTypingEvent() {
+    if (ws?.readyState === WebSocket.OPEN && activeChatId && Date.now() - lastTypingSent > 2500) {
+        lastTypingSent = Date.now();
+        ws.send(JSON.stringify({ type: "typing", chat_id: activeChatId }));
+    }
+}
+
+async function sendMessage(e) {
+    e.preventDefault();
+    if (!activeChatId) return;
+    const inp = document.getElementById("msg-inp");
+    const text = inp.value.trim();
+    if (!text && !attachFile) return;
+    document.getElementById("emoji-pop").style.display = "none";
+
+    try {
+        if (editMsg) {
+            await api("PATCH", `/api/messages/${editMsg.id}`, { text });
+            inp.value = "";
+            cancelCtx();
+            openChat(activeChatId);
+            return;
+        }
+
+        let image_url = "";
+        if (attachFile) {
+            const fd = new FormData();
+            fd.append("file", attachFile);
+            const up = await api("POST", "/api/upload/image", fd, true);
+            image_url = up.image_url || "";
+        }
+
+        const msg = await api("POST", `/api/chats/${activeChatId}/messages`, {
+            text, image_url,
+            reply_to_id: replyTo ? replyTo.id : null
+        });
+
+        inp.value = "";
+        cancelCtx();
+        clearAttach();
+
+        if (!messages.some(m => m.id === msg.id)) {
+            messages.push(msg);
+            renderMessages(true);
+        }
+        loadChats();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+function connectWS() {
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${scheme}://${location.host}/ws`);
+    ws.onopen = () => {
+        document.getElementById("ws-pill")?.classList.remove("off");
+        setInterval(() => ws?.readyState === WebSocket.OPEN && ws.send('{"type":"ping"}'), 25000);
+    };
+    ws.onclose = () => document.getElementById("ws-pill")?.classList.add("off");
+    ws.onmessage = async e => {
+        const ev = JSON.parse(e.data);
+        if (ev.type === "presence") {
+            if (ev.online_ids) onlineSet = new Set(ev.online_ids);
+            else if (ev.user_id != null) ev.online ? onlineSet.add(ev.user_id) : onlineSet.delete(ev.user_id);
+            renderHeader();
+        } else if (ev.type === "typing" && ev.user_id !== me.id) {
+            clearTimeout(typingMap.get(ev.chat_id));
+            typingMap.set(ev.chat_id, setTimeout(() => { typingMap.delete(ev.chat_id); renderHeader(); }, 3000));
+            if (ev.chat_id === activeChatId) renderHeader();
+        } else if (ev.type === "message_new" && ev.message) {
+            if (ev.message.chat_id === activeChatId && !messages.some(m => m.id === ev.message.id)) {
+                messages.push(ev.message);
+                renderMessages(true);
+            }
+            loadChats();
+        } else if ((ev.type === "message_edited" || ev.type === "message_deleted") && (ev.chat_id === activeChatId || ev.message?.chat_id === activeChatId)) {
+            openChat(activeChatId);
+        } else if (ev.type === "chat_new" || ev.type === "chat_updated" || ev.type === "chat_removed") {
+            loadChats();
+        } else if (ev.type === "account_status") {
+            me.status = ev.status;
+            paintMe();
+            if (ev.status === "banned") location.reload();
+        } else if (ev.type === "role_changed") {
+            me.role = ev.role;
+            paintMe();
+        }
+    };
+}
+
+async function uploadAvatar(e) {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+        const fd = new FormData();
+        fd.append("file", f);
+        me = await api("POST", "/api/me/avatar", fd, true);
+        paintMe();
+    } catch (err) { alert(err.message); }
+}
+
+async function saveProfile() {
+    try {
+        me = await api("PATCH", "/api/me", {
+            display_name: document.getElementById("edit-display").value.trim(),
+            username: document.getElementById("edit-username").value.trim()
+        });
+        paintMe();
+        alert("Профиль обновлён!");
+    } catch (err) { alert(err.message); }
+}
+
+async function logout() {
+    await api("POST", "/api/auth/logout").catch(() => {});
+    location.reload();
+}
+
+function closeModal() {
+    const bg = document.getElementById("modal-bg");
+    bg.style.display = "none";
+    const card = bg.querySelector(".modal-card");
+    if (card) card.style.maxWidth = "450px";
+}
+
+function openGroupModal() {
+    document.getElementById("modal-bg").style.display = "flex";
+    document.getElementById("modal-title").textContent = "Новая группа";
+    document.getElementById("modal-body").innerHTML = `
+        <input id="grp-title" type="text" placeholder="Название группы" maxlength="60">
+        <input id="grp-users" type="text" placeholder="Участники через запятую (@user1, @user2)">
+        <button class="btn-accent" onclick="createGroup()">Создать группу</button>
+    `;
+}
+
+async function createGroup() {
+    const title = document.getElementById("grp-title").value.trim();
+    const raw = document.getElementById("grp-users").value;
+    const usernames = raw.split(",").map(s => s.trim()).filter(Boolean);
+    if (!title) return;
+    try {
+        const chat = await api("POST", "/api/chats/group", { title, usernames });
+        closeModal();
+        switchDock("chats");
+        await loadChats();
+        openChat(chat.id);
+    } catch (err) { alert(err.message); }
+}
+
+function openChatInfo() {
+    const chat = chats.find(c => c.id === activeChatId);
+    if (!chat) return;
+    document.getElementById("modal-bg").style.display = "flex";
+    document.getElementById("modal-title").textContent = chat.title;
+    const subText = chat.type === "dm" && chat.peer ? "@" + chat.peer.username : `${chat.member_count || 0} участников`;
+    const leaveBtn = chat.type === "group" ? `<button class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть группу</button>` : "";
+    document.getElementById("modal-body").innerHTML = `<div style="color:var(--subtext)">${subText}</div>${leaveBtn}`;
+}
+
+async function leaveCurrentGroup() {
+    if (!activeChatId) return;
+    await api("DELETE", `/api/chats/${activeChatId}/members/me`);
+    closeModal();
+    closeChat();
+    loadChats();
+}
