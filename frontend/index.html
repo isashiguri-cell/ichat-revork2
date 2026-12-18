@@ -2,121 +2,227 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>iChat</title>
-    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
     <!-- ЭКРАН ВХОДА / РЕГИСТРАЦИИ -->
     <div id="auth-screen" class="auth-wrap">
-        <div class="auth-box">
-            <h1 class="logo">iChat</h1>
-            <div class="tabs">
+        <div class="auth-card">
+            <div class="tg-logo">iC</div>
+            <h1>iChat</h1>
+            <p class="auth-sub">Мессенджер с полной кастомизацией</p>
+
+            <div class="seg-tabs">
                 <button id="tab-login" class="active" onclick="switchAuthTab('login')">Вход</button>
                 <button id="tab-reg" onclick="switchAuthTab('register')">Регистрация</button>
             </div>
+
             <form id="auth-form" onsubmit="submitAuth(event)">
-                <input id="f-display" type="text" placeholder="Имя в чате (например, Алекс)" style="display:none">
-                <input id="f-user" type="text" placeholder="Юзернейм (латиница, цифры, _)" oninput="checkUsername(this.value)" required>
+                <input id="f-display" type="text" placeholder="Имя в чате (например, Вадим)" style="display:none">
+                <input id="f-user" type="text" placeholder="@username (латиница, цифры, _)" oninput="checkUsername(this.value)" required>
                 <div id="user-hint" class="hint"></div>
                 <input id="f-pass" type="password" placeholder="Пароль" required>
                 <input id="f-trap" type="text" style="display:none" tabindex="-1" autocomplete="off">
-                
+
                 <div id="captcha-box" style="display:none">
                     <div class="captcha-row">
                         <span id="captcha-q">Загрузка примера...</span>
-                        <button type="button" class="btn-small" onclick="loadCaptcha()">↻</button>
+                        <button type="button" class="btn-ghost" onclick="loadCaptcha()">↻ Обновить</button>
                     </div>
                     <input id="f-captcha" type="text" inputmode="numeric" placeholder="Ответ на пример">
                 </div>
 
                 <div id="auth-error" class="err-msg"></div>
-                <button type="submit" id="auth-btn" class="btn-primary">Войти в iChat</button>
+                <button type="submit" id="auth-btn" class="btn-accent">Войти</button>
             </form>
         </div>
     </div>
 
-    <!-- ОСНОВНОЙ ЭКРАН МЕССЕНДЖЕРА -->
-    <div id="app-screen" class="app-wrap" style="display:none">
-        <!-- ЛЕВАЯ ПАНЕЛЬ -->
-        <aside class="sidebar">
-            <div class="me-bar">
-                <div class="me-info" onclick="openModal('profile')">
-                    <div id="me-ava" class="ava">U</div>
-                    <div>
-                        <div id="me-name" class="bold">User</div>
-                        <div id="me-tag" class="sub">@user</div>
+    <!-- ГЛАВНОЕ ПРИЛОЖЕНИЕ -->
+    <div id="app-screen" class="tg-shell" style="display:none">
+        <aside class="left-column">
+            <!-- ВКЛАДКА 1: ЧАТЫ -->
+            <section id="view-chats" class="tab-view active">
+                <header class="top-bar">
+                    <div class="top-title-wrap">
+                        <h2>Чаты</h2>
+                        <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
+                    </div>
+                    <button class="circle-action" title="Создать группу" onclick="openGroupModal()">✏️</button>
+                </header>
+                <div class="search-wrap">
+                    <input id="search-input" type="text" placeholder="🔍 Поиск чатов и @людей..." oninput="onSearch()">
+                </div>
+                <div id="chat-list" class="scroll-area"></div>
+            </section>
+
+            <!-- ВКЛАДКА 2: КОНТАКТЫ -->
+            <section id="view-contacts" class="tab-view" style="display:none">
+                <header class="top-bar">
+                    <h2>Контакты</h2>
+                    <button class="circle-action" title="Новая группа" onclick="openGroupModal()">👥</button>
+                </header>
+                <div class="search-wrap">
+                    <input id="people-search" type="text" placeholder="🔍 Найти пользователя по @username..." oninput="searchPeopleTab()">
+                </div>
+                <div id="people-list" class="scroll-area">
+                    <div class="empty-hint">Введите @юзернейм или имя сверху, чтобы найти собеседника</div>
+                </div>
+            </section>
+
+            <!-- ВКЛАДКА 3: КАСТОМИЗАЦИЯ -->
+            <section id="view-custom" class="tab-view" style="display:none">
+                <header class="top-bar">
+                    <h2>Кастомизация</h2>
+                    <button class="btn-ghost" onclick="resetCustom()">Сбросить</button>
+                </header>
+                <div class="scroll-area custom-pad">
+                    <div class="card-block">
+                        <div class="card-label">🎨 Акцентный цвет интерфейса</div>
+                        <div id="accent-swatches" class="swatches-row"></div>
+                        <div class="custom-color-row">
+                            <span>Свой оттенок:</span>
+                            <input type="color" id="color-picker" value="#2AABEE" oninput="applyAccent(this.value)">
+                        </div>
+                    </div>
+
+                    <div class="card-block">
+                        <div class="card-label">🔤 Свой шрифт (.ttf, .otf, .woff2)</div>
+                        <p class="card-sub">Загрузите файл шрифта — он сразу применится ко всему чату.</p>
+                        <div class="row-btns">
+                            <button class="btn-accent small" onclick="document.getElementById('font-inp').click()">📂 Загрузить шрифт</button>
+                            <button class="btn-ghost" onclick="resetFont()">Стандартный</button>
+                            <input id="font-inp" type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="uploadCustomFont(event)">
+                        </div>
+                        <div id="font-status" class="status-note">Шрифт: Системный</div>
+
+                        <div class="card-label" style="margin-top:12px">Размер текста сообщений</div>
+                        <div class="seg-tabs">
+                            <button onclick="applyFontSize('13px')">Мелкий</button>
+                            <button onclick="applyFontSize('15px')">Обычный</button>
+                            <button onclick="applyFontSize('18px')">Крупный</button>
+                        </div>
+                    </div>
+
+                    <div class="card-block">
+                        <div class="card-label">🖼️ Обои и фон чата</div>
+                        <div id="wall-presets" class="wall-grid"></div>
+                        <div class="row-btns" style="margin-top:10px">
+                            <button class="btn-accent small" onclick="document.getElementById('wall-inp').click()">📷 Своё фото на фон</button>
+                            <button class="btn-ghost" onclick="applyWallpaper('')">Убрать фон</button>
+                            <input id="wall-inp" type="file" accept="image/*" style="display:none" onchange="uploadWallpaper(event)">
+                        </div>
                     </div>
                 </div>
-                <div class="me-btns">
-                    <button class="icon-btn" title="Новая группа" onclick="openModal('group')">➕</button>
-                    <button class="icon-btn" title="Настройки" onclick="openModal('look')">⚙️</button>
+            </section>
+            <!-- ВКЛАДКА 4: ПРОФИЛЬ И НАСТРОЙКИ АККАУНТА -->
+            <section id="view-profile" class="tab-view" style="display:none">
+                <header class="top-bar">
+                    <h2>Профиль</h2>
+                    <button id="admin-open-btn" class="btn-ghost" style="display:none" onclick="openAdminModal()">🛡️ Админка</button>
+                </header>
+                <div class="scroll-area custom-pad">
+                    <div class="profile-hero">
+                        <div class="hero-ava-wrap" onclick="document.getElementById('ava-inp').click()" title="Сменить аватар">
+                            <div id="prof-ava" class="ava big">U</div>
+                            <span class="ava-cam">📷</span>
+                        </div>
+                        <input id="ava-inp" type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
+                        <div id="prof-name-title" class="hero-name">User</div>
+                        <div id="prof-tag-sub" class="hero-tag">@user</div>
+                    </div>
+
+                    <div class="card-block">
+                        <div class="card-label">Изменить данные профиля</div>
+                        <input id="edit-display" type="text" placeholder="Ваше имя в чате" style="margin-bottom:8px">
+                        <input id="edit-username" type="text" placeholder="Юзернейм" style="margin-bottom:10px">
+                        <button class="btn-accent" onclick="saveProfile()">Сохранить изменения</button>
+                    </div>
+
+                    <button class="btn-danger-full" onclick="logout()">Выйти из аккаунта</button>
                 </div>
-            </div>
+            </section>
 
-            <div class="search-box">
-                <input id="search-input" type="text" placeholder="🔍 Поиск по @username или чатам..." oninput="onSearch()">
-            </div>
-
-            <div id="chat-list" class="chat-list"></div>
+            <!-- НИЖНЯЯ ПАНЕЛЬ ИЗ 4 КРУГЛЫХ ВКЛАДОК -->
+            <nav class="bottom-dock">
+                <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
+                    <div class="dock-circle">💬<span id="dock-badge" class="dock-badge" style="display:none">0</span></div>
+                    <span>Чаты</span>
+                </button>
+                <button class="dock-item" data-tab="contacts" onclick="switchDock('contacts')">
+                    <div class="dock-circle">👥</div>
+                    <span>Контакты</span>
+                </button>
+                <button class="dock-item" data-tab="custom" onclick="switchDock('custom')">
+                    <div class="dock-circle">🎨</div>
+                    <span>Дизайн</span>
+                </button>
+                <button class="dock-item" data-tab="profile" onclick="switchDock('profile')">
+                    <div class="dock-circle" id="dock-ava-circle">👤</div>
+                    <span>Профиль</span>
+                </button>
+            </nav>
         </aside>
 
-        <!-- ПРАВАЯ ПАНЕЛЬ (ЧАТ) -->
-        <main class="chat-area">
-            <div id="empty-pane" class="empty-pane">
-                <h2>iChat</h2>
-                <p>Выберите чат слева или найдите собеседника через поиск</p>
+        <!-- ПРАВАЯ ПАНЕЛЬ: ОКНО ПЕРЕПИСКИ -->
+        <main class="chat-stage" id="chat-stage">
+            <div id="empty-pane" class="stage-empty">
+                <div class="empty-pill">Выберите чат слева, чтобы начать общение</div>
             </div>
 
-            <div id="conv-pane" class="conv-pane" style="display:none">
-                <header class="chat-header">
-                    <div class="chat-head-left" onclick="openChatInfo()">
-                        <button class="icon-btn mobile-back" onclick="event.stopPropagation(); closeChat()">⬅️</button>
+            <div id="conv-pane" class="conv-wrap" style="display:none">
+                <header class="stage-header">
+                    <div class="head-user" onclick="openChatInfo()">
+                        <button class="icon-btn mobile-only" onclick="event.stopPropagation(); closeChat()">⬅️</button>
                         <div id="chat-ava" class="ava">#</div>
                         <div>
-                            <div id="chat-title" class="bold">Чат</div>
-                            <div id="chat-sub" class="sub">статус</div>
+                            <div id="chat-title" class="head-title">Чат</div>
+                            <div id="chat-sub" class="head-sub">статус</div>
                         </div>
                     </div>
                 </header>
 
                 <div id="msg-scroll" class="msg-scroll">
-                    <button id="load-more-btn" class="btn-small center-btn" style="display:none" onclick="loadOlder()">Загрузить ранние сообщения</button>
+                    <button id="load-more-btn" class="btn-ghost center-btn" style="display:none" onclick="loadOlder()">↑ Загрузить ранние сообщения</button>
                     <div id="msg-list" class="msg-list"></div>
                 </div>
+
+                <div id="emoji-pop" class="emoji-pop" style="display:none"></div>
 
                 <div id="frozen-banner" class="frozen-banner" style="display:none">
                     ❄️ Ваш аккаунт заморожен администратором. Отправка сообщений ограничена.
                 </div>
 
-                <div id="composer" class="composer">
-                    <div id="ctx-bar" class="ctx-bar" style="display:none">
+                <div id="composer" class="composer-box">
+                    <div id="ctx-bar" class="reply-preview" style="display:none">
                         <span id="ctx-text">Ответ...</span>
                         <button type="button" onclick="cancelCtx()">✖</button>
                     </div>
-                    <div id="attach-bar" class="ctx-bar" style="display:none">
-                        <span id="attach-name">Фото</span>
+                    <div id="attach-bar" class="reply-preview" style="display:none">
+                        <span id="attach-name">📎 Фото</span>
                         <button type="button" onclick="clearAttach()">✖</button>
                     </div>
-                    <form class="input-row" onsubmit="sendMessage(event)">
+                    <form class="composer-row" onsubmit="sendMessage(event)">
                         <button type="button" class="icon-btn" title="Прикрепить фото" onclick="document.getElementById('file-inp').click()">📎</button>
                         <input id="file-inp" type="file" accept="image/*" style="display:none" onchange="onFileSelect(event)">
-                        <input id="msg-inp" type="text" placeholder="Написать сообщение..." autocomplete="off" oninput="sendTypingEvent()">
-                        <button type="submit" class="btn-send">➤</button>
+                        <input id="msg-inp" type="text" placeholder="Сообщение..." autocomplete="off" oninput="sendTypingEvent()">
+                        <button type="button" class="icon-btn" title="Эмодзи" onclick="toggleEmojiPicker()">😊</button>
+                        <button type="submit" class="send-circle" title="Отправить">➤</button>
                     </form>
                 </div>
             </div>
         </main>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО (НАСТРОЙКИ, ГРУППЫ, АДМИНКА) -->
+    <!-- МОДАЛЬНОЕ ОКНО -->
     <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this) closeModal()">
-        <div class="modal-box">
+        <div class="modal-card">
             <div class="modal-head">
-                <h3 id="modal-title">Настройки</h3>
+                <h3 id="modal-title">Окно</h3>
                 <button class="icon-btn" onclick="closeModal()">✖</button>
             </div>
-            <div id="modal-tabs" class="tabs" style="margin-bottom:14px"></div>
             <div id="modal-body"></div>
         </div>
     </div>
@@ -126,6 +232,6 @@
         <img id="lightbox-img" src="" alt="">
     </div>
 
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=4"></script>
 </body>
 </html>
