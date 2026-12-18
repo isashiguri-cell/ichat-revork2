@@ -1,4 +1,4 @@
-"""Админ-панель: пользователи, заморозка, баны."""
+"""Админ-панель: главный админ @ichat, пользователи, заморозка, баны."""
 import ipaddress
 from typing import Literal
 
@@ -10,6 +10,7 @@ from ..deps import admin_user
 from ..realtime import manager
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+SUPER_ADMIN = "ichat"
 
 
 class StatusIn(BaseModel):
@@ -31,25 +32,33 @@ async def list_users(q: str = "", admin: dict = Depends(admin_user)):
         """SELECT id, username, display_name, avatar_url, role, status, last_ip, created_at, last_seen_at
            FROM users
            WHERE $1::text = '' OR username ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%'
-           ORDER BY id DESC LIMIT 200""",
+           ORDER BY (username = 'ichat') DESC, id DESC LIMIT 200""",
         q.strip()[:64],
     )
-    return [{**dict(r), "online": manager.is_online(r["id"])} for r in rows]
+    res = []
+    for r in rows:
+        item = {**dict(r), "online": manager.is_online(r["id"])}
+        if item["username"].lower() == SUPER_ADMIN:
+            item["role"] = "admin"
+        res.append(item)
+    return res
 
 
 async def _target(user_id: int, admin: dict):
-    row = await db.pool.fetchrow("SELECT id, role FROM users WHERE id = $1", user_id)
+    row = await db.pool.fetchrow("SELECT id, username, role FROM users WHERE id = $1", user_id)
     if not row:
         raise HTTPException(404, "Пользователь не найден")
     if row["id"] == admin["id"]:
         raise HTTPException(400, "Нельзя менять собственный аккаунт")
+    if row["username"].lower() == SUPER_ADMIN:
+        raise HTTPException(403, "Нельзя изменять главного администратора @ichat")
     return row
 
 
 @router.post("/users/{user_id}/status")
 async def set_status(user_id: int, data: StatusIn, admin: dict = Depends(admin_user)):
     target = await _target(user_id, admin)
-    if target["role"] == "admin":
+    if target["role"] == "admin" and admin["username"].lower() != SUPER_ADMIN:
         raise HTTPException(400, "Сначала снимите с пользователя права админа")
     await db.pool.execute("UPDATE users SET status = $2 WHERE id = $1", user_id, data.status)
     if data.status == "banned":
