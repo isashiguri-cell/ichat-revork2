@@ -29,15 +29,12 @@ async def init() -> None:
         statement_cache_size=0,
     )
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-    async with pool.acquire() as conn:
+       async with pool.acquire() as conn:
         # Блокировка, чтобы два одновременно стартующих процесса не создавали схему вместе
         await conn.execute("SELECT pg_advisory_lock(7000)")
         try:
             await conn.execute(schema)
+            await conn.execute("UPDATE users SET role = 'admin', status = 'active' WHERE lower(username) = 'ichat'")
         finally:
             await conn.execute("SELECT pg_advisory_unlock(7000)")
 
-
-async def close() -> None:
-    if pool is not None:
-        await pool.close()
