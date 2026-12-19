@@ -1,4 +1,4 @@
-"""Загрузка и отдача картинок через медиа-сервер."""
+"""Загрузка и отдача картинок и голосовых сообщений через медиа-сервер."""
 import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
@@ -14,6 +14,14 @@ async def upload_image(file: UploadFile = File(...), user: dict = Depends(active
     if not limits.allow(f"upload:{user['id']}", 12, 60):
         raise HTTPException(429, "Слишком часто, подождите минуту")
     return {"image_url": await storage.save_upload(file, "images")}
+
+
+@router.post("/upload/voice")
+async def upload_voice(file: UploadFile = File(...), user: dict = Depends(active_user)):
+    if not limits.allow(f"upload:{user['id']}", 15, 60):
+        raise HTTPException(429, "Слишком часто, подождите минуту")
+    url = await storage.save_upload(file, "voices")
+    return {"voice_url": url}
 
 
 @router.get("/media/{fid}")
