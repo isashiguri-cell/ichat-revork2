@@ -210,7 +210,30 @@ input:focus, textarea:focus { border-color: var(--accent); }
 
 .global-pin { padding: 8px 18px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text); display: flex; align-items: center; gap: 6px; }
 
-.msg-scroll { flex: 1; overflow-y: auto; padding: 14px 20px; display: flex; flex-direction: column; contain: content; }
+.msg-scroll { flex: 1; overflow-y: auto; padding: 14px 20px; display: flex; flex-direction: column; contain: content; }html { color-scheme: dark; }
+
+.msg-scroll::-webkit-scrollbar,
+#modal-body::-webkit-scrollbar {
+    width: 6px;
+}
+.msg-scroll::-webkit-scrollbar-track,
+#modal-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+.msg-scroll::-webkit-scrollbar-thumb,
+#modal-body::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+}
+.msg-scroll::-webkit-scrollbar-thumb:hover,
+#modal-body::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+.msg-scroll, .scroll-area {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
 .center-btn { align-self: center; margin-bottom: 12px; }
 .msg-list { display: flex; flex-direction: column; gap: 8px; }
 
