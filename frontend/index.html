@@ -9,7 +9,7 @@
     <title>iChat 2027</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="https://bunny.net|nunito:400,600,700|playfair-display:500,700&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=2027svg">
+    <link rel="stylesheet" href="/static/style.css?v=3.1">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-canvas"></canvas>
@@ -37,9 +37,7 @@
                 <div id="captcha-box" style="display:none">
                     <div class="captcha-row">
                         <span id="captcha-q">Загрузка...</span>
-                        <button type="button" class="btn-ghost" onclick="loadCaptcha()">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-                        </button>
+                        <button type="button" class="btn-ghost" onclick="loadCaptcha()">↻</button>
                     </div>
                     <input id="f-captcha" type="text" inputmode="numeric" placeholder="Ответ">
                 </div>
@@ -49,10 +47,7 @@
             </form>
 
             <div class="tg-auth-divider"><span>или по желанию</span></div>
-            <button type="button" class="btn-tg-login" onclick="loginWithTelegram()">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/></svg>
-                Войти через Telegram
-            </button>
+            <button type="button" class="btn-tg-login" onclick="loginWithTelegram()">Войти через Telegram</button>
 
             <p class="thanks-note">
                 Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения
@@ -65,38 +60,38 @@
         <nav class="nav-rail">
             <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
                 <div class="dock-circle">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
                     <span id="dock-badge" class="dock-badge" style="display:none">0</span>
                 </div>
                 <span>Чаты</span>
             </button>
             <button class="dock-item" data-tab="contacts" onclick="switchDock('contacts')">
                 <div class="dock-circle">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                 </div>
                 <span>Люди</span>
             </button>
             <button class="dock-item" data-tab="updates" onclick="switchDock('updates')">
                 <div class="dock-circle">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                 </div>
                 <span>Обновы</span>
             </button>
             <button class="dock-item" data-tab="custom" onclick="switchDock('custom')">
                 <div class="dock-circle">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
                 </div>
                 <span>Дизайн</span>
             </button>
             <button class="dock-item" data-tab="profile" onclick="switchDock('profile')">
                 <div class="dock-circle" id="dock-ava-circle">
-                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
                 </div>
                 <span>Профиль</span>
             </button>
         </nav>
+
         <aside class="left-column">
-            <!-- ВКЛАДКА 1: ЧАТЫ -->
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
@@ -104,7 +99,7 @@
                         <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
                     </div>
                     <div class="top-actions">
-                        <button class="circle-action" id="push-btn" title="Звук и уведомления" onclick="requestPushAndSound()">
+                        <button class="circle-action" id="push-btn" title="Уведомления и звук" onclick="requestPushAndSound()">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                         </button>
                         <button class="circle-action" title="Создать группу" onclick="openGroupModal()">
@@ -119,12 +114,11 @@
                 <div id="chat-list" class="scroll-area"></div>
             </section>
 
-            <!-- ВКЛАДКА 2: КОНТАКТЫ -->
             <section id="view-contacts" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Контакты</h2>
                     <button class="circle-action" title="Новая группа" onclick="openGroupModal()">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/></svg>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     </button>
                 </header>
                 <div class="search-wrap">
@@ -134,193 +128,380 @@
                     <div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей</div>
                 </div>
             </section>
-            <!-- ВКЛАДКА 3: СПИСОК ОБНОВЛЕНИЙ -->
-            <section id="view-updates" class="tab-view" style="display:none">
-                <header class="top-bar">
-                    <h2>Обновления</h2>
-                    <span class="gold-pill">v3.0 • 2027</span>
-                </header>
-                <div class="scroll-area custom-pad">
-                    <div id="update-admin-box" class="card-block" style="display:none">
-                        <div class="card-label">Опубликовать обновление (только @ichat)</div>
-                        <input id="upd-title" type="text" placeholder="Заголовок (напр. v3.1 — Новые стикеры)" style="margin-bottom:8px">
-                        <textarea id="upd-text" rows="3" placeholder="Опишите изменения..."></textarea>
-                        <button class="btn-accent" style="margin-top:8px" onclick="publishUpdate()">Опубликовать</button>
-                    </div>
-                    <div id="updates-feed"></div>
-                </div>
-            </section>
-
-            <!-- ВКЛАДКА 4: ДИЗАЙН (ЧАСТЬ 1: ТЕМЫ И СНЕГОПАД) -->
-            <section id="view-custom" class="tab-view" style="display:none">
-                <header class="top-bar">
-                    <h2>Дизайн</h2>
-                    <button class="btn-ghost" onclick="resetCustom()">Сбросить</button>
-                </header>
-                <div class="scroll-area custom-pad">
-                    <div class="card-block">
-                        <div class="card-label">Тема оформления сайта</div>
-                        <div class="theme-grid">
-                            <button type="button" class="theme-btn" data-t="new-year" onclick="applySiteTheme('new-year')">New Year 2027</button>
-                            <button type="button" class="theme-btn" data-t="dragon-glass" onclick="applySiteTheme('dragon-glass')">Dragon Glass</button>
-                            <button type="button" class="theme-btn" data-t="winter-fun" onclick="applySiteTheme('winter-fun')">Winter Fun</button>
-                            <button type="button" class="theme-btn" data-t="cyber-neon" onclick="applySiteTheme('cyber-neon')">Cyber Neon</button>
-                            <button type="button" class="theme-btn" data-t="midnight-gold" onclick="applySiteTheme('midnight-gold')">Midnight Gold</button>
-                        </div>
-                        <div class="row-btns" style="margin-top:10px; justify-content:space-between">
-                            <span style="font-size:13px; color:var(--subtext)">Новогодний снегопад:</span>
-                            <button type="button" id="snow-toggle-btn" class="btn-ghost" onclick="toggleSnow()">Включён</button>
-                        </div>
-                    </div>
-                    <!-- ВКЛАДКА 4: ДИЗАЙН (ЧАСТЬ 2: ЦВЕТ, ШРИФТЫ И ОБОИ) -->
-                    <div class="card-block">
-                        <div class="card-label">Свой акцентный цвет</div>
-                        <div id="accent-swatches" class="swatches-row"></div>
-                        <div class="custom-color-row">
-                            <span>Свой оттенок:</span>
-                            <input type="color" id="color-picker" value="#38bdf8" oninput="applyAccent(this.value)">
-                        </div>
-                    </div>
-
-                    <div class="card-block">
-                        <div class="card-label">Шрифт интерфейса</div>
-                        <div class="theme-grid" style="margin-bottom:8px">
-                            <button type="button" class="btn-ghost" onclick="applyPresetFont('system')">Системный</button>
-                            <button type="button" class="btn-ghost" onclick="applyPresetFont('nunito')">Округлый</button>
-                            <button type="button" class="btn-ghost" onclick="applyPresetFont('mono')">JetBrains Mono</button>
-                            <button type="button" class="btn-ghost" onclick="applyPresetFont('serif')">Элегантный</button>
-                        </div>
-                        <div class="row-btns">
-                            <button class="btn-accent small" onclick="document.getElementById('font-inp').click()">Загрузить свой шрифт</button>
-                            <input id="font-inp" type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="uploadCustomFont(event)">
-                        </div>
-                        <div id="font-status" class="status-note">Шрифт: Системный</div>
-                    </div>
-
-                    <div class="card-block">
-                        <div class="card-label">Фон переписки</div>
-                        <div id="wall-presets" class="wall-grid"></div>
-                        <div class="row-btns" style="margin-top:10px">
-                            <button class="btn-accent small" onclick="document.getElementById('wall-inp').click()">Своё фото</button>
-                            <button class="btn-ghost" onclick="applyWallpaper('')">Убрать</button>
-                            <input id="wall-inp" type="file" accept="image/*" style="display:none" onchange="uploadWallpaper(event)">
-                        </div>
-                    </div>
-                </div>
-            </section>
-            <!-- ВКЛАДКА 5: ПРОФИЛЬ В СТИЛЕ TELEGRAM -->
-            <section id="view-profile" class="tab-view" style="display:none">
-                <header class="top-bar">
-                    <h2>Настройки</h2>
-                    <button id="admin-open-btn" class="btn-ghost" style="display:none" onclick="openAdminModal()">Админка</button>
-                </header>
-                <div class="scroll-area custom-pad">
-                    <div class="tg-profile-card">
-                        <div class="tg-cover"></div>
-                        <div class="hero-ava-wrap" onclick="document.getElementById('ava-inp').click()">
-                            <div id="prof-ava" class="ava big">U</div>
-                            <span class="ava-cam">+</span>
-                        </div>
-                        <input id="ava-inp" type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
-                        <div id="prof-name-title" class="hero-name">User</div>
-                        <div id="prof-tag-sub" class="hero-tag">@user • в сети</div>
-                    </div>
-
-                    <div class="card-block tg-settings-group">
-                        <div class="tg-field">
-                            <label>Имя</label>
-                            <input id="edit-display" type="text" placeholder="Ваше имя">
-                        </div>
-                        <div class="tg-field">
-                            <label>Имя пользователя</label>
-                            <input id="edit-username" type="text" placeholder="username">
-                        </div>
-                        <div class="tg-field">
-                            <label>О себе (Bio)</label>
-                            <input id="edit-bio" type="text" maxlength="120" placeholder="Несколько слов о себе...">
-                        </div>
-                        <button class="btn-accent" style="margin-top:10px" onclick="saveProfile()">Сохранить изменения</button>
-                    </div>
-
-                    <button class="btn-danger-full" onclick="logout()">Выйти из аккаунта</button>
-                </div>
-            </section>
-        </aside>
-
-        <!-- ПРАВАЯ ПАНЕЛЬ: ОКНО ПЕРЕПИСКИ -->
-        <main class="chat-stage" id="chat-stage">
-            <div id="empty-pane" class="stage-empty">
-                <div class="empty-pill">Выберите чат слева или найдите друзей во вкладке «Люди»</div>
-            </div>
-
-            <div id="conv-pane" class="conv-wrap" style="display:none">
-                <header class="stage-header">
-                    <div class="head-user" onclick="openChatInfo()">
-                        <button class="icon-btn mobile-only" onclick="event.stopPropagation(); closeChat()">←</button>
-                        <div id="chat-ava" class="ava">#</div>
-                        <div>
-                            <div id="chat-title" class="head-title">Чат</div>
-                            <div id="chat-sub" class="head-sub">участники</div>
-                        </div>
-                    </div>
-                </header>
-
-                <div id="global-pin" class="global-pin" style="display:none">
-                    <span>Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения</span>
-                </div>
-
-                <div id="msg-scroll" class="msg-scroll">
-                    <button id="load-more-btn" class="btn-ghost center-btn" style="display:none" onclick="loadOlder()">↑ Ранние сообщения</button>
-                    <div id="msg-list" class="msg-list"></div>
-                </div>
-
-                <div id="emoji-pop" class="emoji-pop" style="display:none"></div>
-
-                <div id="frozen-banner" class="frozen-banner" style="display:none">
-                    Аккаунт заморожен. Отправка ограничена.
-                </div>
-
-                <div id="composer" class="composer-box">
-                    <div id="ctx-bar" class="reply-preview" style="display:none">
-                        <span id="ctx-text">Ответ...</span>
-                        <button type="button" onclick="cancelCtx()">✕</button>
-                    </div>
-                    <div id="attach-bar" class="reply-preview" style="display:none">
-                        <span id="attach-name">Фото</span>
-                        <button type="button" onclick="clearAttach()">✕</button>
-                    </div>
-                    <form class="composer-row" onsubmit="sendMessage(event)">
-                        <button type="button" class="icon-btn" title="Прикрепить фото" onclick="document.getElementById('file-inp').click()">
-                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                        </button>
-                        <input id="file-inp" type="file" accept="image/*" style="display:none" onchange="onFileSelect(event)">
-                        <input id="msg-inp" type="text" placeholder="Сообщение..." autocomplete="off" oninput="sendTypingEvent()">
-                        <button type="button" class="icon-btn" title="Смайлы" onclick="toggleEmojiPicker()">
-                            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
-                        </button>
-                        <button type="submit" class="send-circle" title="Отправить">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>
-                        </button>
-                    </form>
-                </div>
-            </div>
-        </main>
+<!-- ==================== БЛОК 2: ЭКРАН АВТОРИЗАЦИИ И РЕГИСТРАЦИИ ==================== -->
+<section id="auth-screen" class="auth-overlay">
+  <div class="auth-glass-card">
+    
+    <!-- Шапка с логотипом -->
+    <div class="auth-header">
+      <div class="auth-logo">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+        </svg>
+      </div>
+      <h1 class="auth-title">iChat</h1>
+      <p class="auth-subtitle" id="auth-subtitle">Войдите в свой аккаунт</p>
     </div>
 
-    <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this) closeModal()">
-        <div class="modal-card">
-            <div class="modal-head">
-                <h3 id="modal-title">Окно</h3>
-                <button class="icon-btn" onclick="closeModal()">✕</button>
-            </div>
-            <div id="modal-body"></div>
+    <!-- Переключатель Вход / Регистрация -->
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab active" data-auth-tab="login" id="tab-login">Вход</button>
+      <button type="button" class="auth-tab" data-auth-tab="register" id="tab-register">Регистрация</button>
+    </div>
+
+    <!-- Сообщение об ошибке / статусе -->
+    <div id="auth-error" class="auth-error hidden" role="alert"></div>
+
+    <!-- ФОРМА ВХОДА -->
+    <form id="login-form" class="auth-form active" autocomplete="on">
+      <div class="input-group">
+        <label for="login-username">Имя пользователя или Email</label>
+        <div class="input-wrapper">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <input type="text" id="login-username" name="username" placeholder="@username" required />
         </div>
+      </div>
+
+      <div class="input-group">
+        <label for="login-password">Пароль</label>
+        <div class="input-wrapper">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <input type="password" id="login-password" name="password" placeholder="••••••••" required />
+          <button type="button" class="toggle-password" data-target="login-password" aria-label="Показать пароль">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" id="login-submit-btn" class="auth-submit-btn">
+        <span class="btn-text">Войти</span>
+        <span class="btn-loader hidden"></span>
+      </button>
+    </form>
+
+    <!-- ФОРМА РЕГИСТРАЦИИ -->
+    <form id="register-form" class="auth-form hidden" autocomplete="off">
+      <div class="input-group">
+        <label for="reg-displayname">Отображаемое имя</label>
+        <div class="input-wrapper">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 20h9"></path>
+            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+          </svg>
+          <input type="text" id="reg-displayname" name="displayName" placeholder="Как вас подписать в чате" required />
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label for="reg-username">Уникальный никнейм</label>
+        <div class="input-wrapper">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"></path>
+          </svg>
+          <input type="text" id="reg-username" name="username" placeholder="username" pattern="[a-zA-Z0-9_]{3,20}" required />
+        </div>
+      </div>
+
+      <div class="input-group">
+        <label for="reg-password">Придумайте пароль</label>
+        <div class="input-wrapper">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <input type="password" id="reg-password" name="password" placeholder="Минимум 6 символов" minlength="6" required />
+          <button type="button" class="toggle-password" data-target="reg-password" aria-label="Показать пароль">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Контейнер под капчу -->
+      <div id="captcha-container" class="captcha-box">
+        <div class="captcha-challenge">
+          <span id="captcha-question" class="captcha-text">Загрузка проверки...</span>
+          <button type="button" id="refresh-captcha-btn" class="captcha-refresh" title="Обновить капчу">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+            </svg>
+          </button>
+        </div>
+        <input type="text" id="captcha-answer" placeholder="Ответ" required />
+      </div>
+
+      <button type="submit" id="register-submit-btn" class="auth-submit-btn">
+        <span class="btn-text">Создать аккаунт</span>
+        <span class="btn-loader hidden"></span>
+      </button>
+    </form>
+
+  </div>
+</section>
+<!-- ==================== КОНЕЦ БЛОКА 2 ==================== -->
+<!-- ==================== БЛОК 3: ОСНОВНОЙ КАРКАС МЕССЕНДЖЕРА ==================== -->
+<main id="main-layout" class="app-layout hidden">
+
+  <!-- ЛЕВАЯ КОЛОНКА (Сайдбар с вкладками) -->
+  <aside id="sidebar" class="sidebar glass-panel">
+    
+    <!-- Шапка сайдбара -->
+    <header class="sidebar-header">
+      <div class="sidebar-title-row">
+        <h2 id="sidebar-heading">Чаты</h2>
+        <button type="button" id="new-chat-btn" class="icon-btn" title="Новый чат">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+            <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Поиск по чатам / пользователям -->
+      <div class="search-box">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input type="search" id="global-search-input" placeholder="Поиск чатов или @username..." autocomplete="off" />
+      </div>
+    </header>
+
+    <!-- Контейнер вкладок сайдбара -->
+    <div class="sidebar-content">
+      
+      <!-- ВКЛАДКА 1: Список чатов -->
+      <div id="tab-view-chats" class="tab-view active">
+        <ul id="chats-list" class="item-list">
+          <!-- Сюда JS рендерит диалоги -->
+        </ul>
+      </div>
+
+      <!-- ВКЛАДКА 2: Контакты -->
+      <div id="tab-view-contacts" class="tab-view hidden">
+        <ul id="contacts-list" class="item-list">
+          <!-- Сюда JS рендерит контакты и результаты поиска -->
+        </ul>
+      </div>
+
+      <!-- ВКЛАДКА 3: Темы и внешний вид (iChat Glass Builder) -->
+      <div id="tab-view-appearance" class="tab-view hidden">
+        <div class="settings-section">
+          <h3>Пресеты тем</h3>
+          <div id="theme-presets-grid" class="theme-grid">
+            <button type="button" class="theme-chip active" data-theme="glass-dark">Тёмное стекло</button>
+            <button type="button" class="theme-chip" data-theme="glass-light">Светлое стекло</button>
+            <button type="button" class="theme-chip" data-theme="midnight-blue">Глубокий синий</button>
+            <button type="button" class="theme-chip" data-theme="emerald-mist">Изумруд</button>
+            <button type="button" class="theme-chip" data-theme="sunset-glow">Закат</button>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3>Конструктор стекла</h3>
+          <label class="range-control">
+            <span>Прозрачность (Blur)</span>
+            <input type="range" id="glass-blur-range" min="0" max="30" value="16" />
+          </label>
+          <label class="color-control">
+            <span>Акцентный цвет</span>
+            <input type="color" id="accent-color-picker" value="#3b82f6" />
+          </label>
+          <label class="select-control">
+            <span>Шрифт интерфейса</span>
+            <select id="font-family-select">
+              <option value="Inter">Inter (По умолчанию)</option>
+              <option value="Roboto">Roboto</option>
+              <option value="JetBrains Mono">JetBrains Mono</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <!-- ВКЛАДКА 4: Профиль и настройки аккаунта -->
+      <div id="tab-view-profile" class="tab-view hidden">
+        <div class="profile-card">
+          <div id="profile-avatar" class="avatar-large">U</div>
+          <h3 id="profile-display-name">Пользователь</h3>
+          <p id="profile-username" class="text-muted">@username</p>
+        </div>
+
+        <div class="settings-actions">
+          <button type="button" id="logout-btn" class="action-btn">Выйти из аккаунта</button>
+          <button type="button" id="delete-account-btn" class="action-btn danger">Удалить аккаунт</button>
+        </div>
+      </div>
+
     </div>
 
-    <div id="lightbox" class="lightbox" style="display:none" onclick="this.style.display='none'">
-        <img id="lightbox-img" src="" alt="">
+    <!-- НИЖНЯЯ КАПСУЛА НАВИГАЦИИ (4 вкладки) -->
+    <nav class="bottom-nav-capsule" aria-label="Основная навигация">
+      <button type="button" class="nav-pill active" data-nav="chats">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        </svg>
+        <span>Чаты</span>
+      </button>
+
+      <button type="button" class="nav-pill" data-nav="contacts">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span>Контакты</span>
+      </button>
+
+      <button type="button" class="nav-pill" data-nav="appearance">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Темы</span>
+      </button>
+
+      <button type="button" class="nav-pill" data-nav="profile">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+          <circle cx="12" cy="7" r="4"></circle>
+        </svg>
+        <span>Профиль</span>
+      </button>
+    </nav>
+
+  </aside>
+
+  <!-- ПРАВАЯ КОЛОНКА (Окно переписки) -->
+  <section id="chat-window" class="chat-area">
+    
+    <!-- Заглушка, когда чат не выбран -->
+    <div id="empty-chat-placeholder" class="empty-state">
+      <div class="glass-badge">Выберите чат, чтобы начать общение</div>
     </div>
 
-    <script src="/static/app.js?v=2027svg"></script>
+    <!-- Активный диалог -->
+    <div id="active-chat-container" class="active-chat hidden">
+      
+      <!-- Шапка чата -->
+      <header class="chat-header glass-panel">
+        <button type="button" id="mobile-back-btn" class="icon-btn mobile-only" aria-label="Назад к чатам">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <div id="chat-peer-avatar" class="avatar-small">A</div>
+        <div class="chat-peer-info">
+          <h3 id="chat-peer-name">Имя собеседника</h3>
+          <span id="chat-peer-status" class="peer-status">в сети</span>
+        </div>
+      </header>
+
+      <!-- Лента сообщений -->
+      <div id="messages-feed" class="messages-container">
+        <!-- Сюда JS рендерит пузыри сообщений со статусами отправки -->
+      </div>
+
+      <!-- Нижняя панель ввода (текст + голосовые) -->
+      <footer class="chat-input-bar glass-panel">
+        <form id="message-form" class="message-form">
+          <input type="text" id="message-input" placeholder="Сообщение..." autocomplete="off" />
+          
+          <!-- Кнопка записи голосового -->
+          <button type="button" id="voice-record-btn" class="icon-btn" title="Голосовое сообщение">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+              <line x1="8" y1="23" x2="16" y2="23"></line>
+            </svg>
+          </button>
+
+          <!-- Кнопка отправки -->
+          <button type="submit" id="send-message-btn" class="send-btn" aria-label="Отправить">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="22" y1="2" x2="11" y2="13"></line>
+              <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+            </svg>
+          </button>
+        </form>
+      </footer>
+
+    </div>
+  </section>
+
+</main>
+<!-- ==================== КОНЕЦ БЛОКА 3 ==================== -->
+<!-- ==================== БЛОК 4: МОДАЛЬНЫЕ ОКНА, УВЕДОМЛЕНИЯ И СКРИПТЫ ==================== -->
+
+<!-- Модальное окно: Создать новый чат -->
+<div id="new-chat-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-glass-card">
+    <div class="modal-header">
+      <h3>Новый диалог</h3>
+      <button type="button" class="icon-btn close-modal-btn" data-close-modal="new-chat-modal" aria-label="Закрыть">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <div class="input-group">
+        <label for="new-chat-username">Введите никнейм собеседника</label>
+        <input type="text" id="new-chat-username" placeholder="@username" autocomplete="off" />
+      </div>
+      <div id="new-chat-search-results" class="modal-results-list">
+        <!-- Сюда JS подгружает найденных пользователей -->
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Модальное окно: Подтверждение удаления аккаунта -->
+<div id="delete-account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-glass-card">
+    <div class="modal-header">
+      <h3>Удаление аккаунта</h3>
+      <button type="button" class="icon-btn close-modal-btn" data-close-modal="delete-account-modal" aria-label="Закрыть">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body">
+      <p class="modal-warning-text">Вы уверены, что хотите навсегда удалить свой профиль и всю историю переписки? Это действие нельзя отменить.</p>
+      <div class="input-group">
+        <label for="delete-confirm-password">Подтвердите паролем</label>
+        <input type="password" id="delete-confirm-password" placeholder="Ваш текущий пароль" />
+      </div>
+      <div class="modal-footer-actions">
+        <button type="button" class="action-btn" data-close-modal="delete-account-modal">Отмена</button>
+        <button type="button" id="confirm-delete-account-btn" class="action-btn danger">Удалить навсегда</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Контейнер для всплывающих уведомлений (Toast) -->
+<div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+<!-- Подключение клиентской логики -->
+<script src="app.js?v=3.1"></script>
 </body>
 </html>
+<!-- ==================== КОНЕЦ БЛОКА 4 ==================== -->
