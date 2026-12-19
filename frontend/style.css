@@ -192,9 +192,29 @@ input:focus, textarea:focus { border-color: var(--accent); }
 .lightbox img { max-width: 92vw; max-height: 92vh; border-radius: 12px; }
 
 @media (max-width: 760px) {
-    .left-column { width: 100%; }
-    .chat-stage { display: none; }
+    body, .auth-wrap, .tg-shell { height: 100dvh; }
+    .left-column { width: 100%; border-right: none; }
+    .chat-stage { display: none; width: 100%; }
+
+    /* Когда открыт чат на телефоне — скрываем список и нижний док, даём максимум места переписке */
     .tg-shell.in-chat .left-column { display: none; }
+    .tg-shell.in-chat .bottom-dock-center { display: none; }
     .tg-shell.in-chat .chat-stage { display: flex; }
+
+    .conv-wrap { padding-bottom: env(safe-area-inset-bottom, 0px); }
     .mobile-only { display: grid; }
+
+    .msg-row { max-width: 84%; }
+    .b-img { max-width: 230px; max-height: 230px; }
+    .msg-scroll { padding: 10px 12px; -webkit-overflow-scrolling: touch; }
+    .composer-box { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+    .composer-row input[type="text"] { font-size: 16px; } /* предотвращает авто-зум на iPhone/Android */
+
+    .bottom-dock-center {
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        width: calc(100% - 20px);
+        max-width: none;
+        height: 62px;
+    }
+    .tab-view { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
