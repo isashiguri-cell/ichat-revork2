@@ -1167,3 +1167,106 @@ async function admManualBanIp() {
 async function admUnbanIp(ip) {
     try { await api("DELETE", `/api/admin/ips/${encodeURIComponent(ip)}`); renderAdminIps(); } catch (err) { alert(err.message); }
 }
+/* === ГОЛОСОВЫЕ СООБЩЕНИЯ (ЗАПИСЬ И ПЛЕЕР) === */
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecordingVoice = false;
+
+async function toggleVoiceRecord() {
+    if (!activeChatId) return;
+    const btn = document.getElementById("mic-btn");
+
+    if (isRecordingVoice && mediaRecorder) {
+        isRecordingVoice = false;
+        btn?.classList.remove("recording");
+        mediaRecorder.stop();
+        return;
+    }
+
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = e => {
+            if (e.data && e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = async () => {
+            stream.getTracks().forEach(t => t.stop());
+            if (!audioChunks.length) return;
+            const ext = (mediaRecorder.mimeType || "").includes("ogg") ? "ogg" : "webm";
+            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+            if (blob.size < 500) return;
+
+            const targetChatId = activeChatId;
+            const tempId = "tmp_v_" + Date.now();
+            const localUrl = URL.createObjectURL(blob);
+
+            messages.push({
+                id: tempId, chat_id: targetChatId,
+                sender: { id: me.id, username: me.username, display_name: me.display_name, avatar_url: me.avatar_url },
+                text: "[voice]" + localUrl, image_url: "", reply_to: null,
+                created_at: new Date().toISOString(), edited_at: null, deleted: false, _pending: true
+            });
+            renderMessages(true);
+
+            try {
+                const fd = new FormData();
+                fd.append("file", blob, `voice_${Date.now()}.${ext}`);
+                const up = await api("POST", "/api/upload/voice", fd, true);
+                const voiceUrl = up.voice_url;
+                if (!voiceUrl) throw new Error("Сервер не вернул ссылку на аудио");
+
+                const realMsg = await api("POST", `/api/chats/${targetChatId}/messages`, {
+                    text: "[voice]" + voiceUrl, image_url: "", reply_to_id: null
+                });
+                URL.revokeObjectURL(localUrl);
+                const idx = messages.findIndex(m => m.id === tempId);
+                if (idx !== -1) {
+                    if (messages.some(m => m.id === realMsg.id)) messages.splice(idx, 1);
+                    else messages[idx] = realMsg;
+                }
+                CacheStore.saveChatMsgs(targetChatId, [realMsg]);
+                if (activeChatId === targetChatId) renderMessages(false);
+                loadChats();
+            } catch (err) {
+                URL.revokeObjectURL(localUrl);
+                messages = messages.filter(m => m.id !== tempId);
+                if (activeChatId === targetChatId) renderMessages(false);
+                alert("Ошибка отправки голосового: " + err.message);
+            }
+        };
+
+        mediaRecorder.start();
+        isRecordingVoice = true;
+        btn?.classList.add("recording");
+    } catch {
+        alert("Нет доступа к микрофону. Разрешите доступ в настройках браузера.");
+    }
+}
+
+// Перехватываем рендер сообщений, чтобы превращать [voice]URL в плеер
+const _origRenderMessages = renderMessages;
+renderMessages = function(scrollBottom = false) {
+    _origRenderMessages(scrollBottom);
+    document.querySelectorAll("#msg-list .bubble div").forEach(el => {
+        const val = el.textContent || "";
+        if (val.startsWith("[voice]")) {
+            const url = val.slice(7).trim();
+            el.innerHTML = `<span class="voice-badge">🎤 Голосовое сообщение</span><div class="voice-player"><audio controls preload="metadata" src="${url}"></audio></div>`;
+        }
+    });
+};
+
+// И в списке чатов меняем [voice]... на понятную подпись
+const _origRenderChatList = renderChatList;
+renderChatList = async function() {
+    await _origRenderChatList();
+    document.querySelectorAll("#chat-list .chat-prev").forEach(el => {
+        if ((el.textContent || "").startsWith("[voice]")) {
+            el.textContent = "🎤 Голосовое сообщение";
+        }
+    });
+};
