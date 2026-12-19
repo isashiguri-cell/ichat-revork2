@@ -1,50 +1,69 @@
+const CACHE_PREFIX = "ichat_v3_";
 let authMode = "login", captchaId = "", checkTimer = null, searchTimer = null, peopleTimer = null;
-let me = null, chats = [], activeChatId = null, messages = [], hasMore = false;
-let onlineSet = new Set(), typingMap = new Map();
+let me = null, chats = [], activeChatId = null, messages = [], hasMore = false, peerLastReadId = 0;
+let onlineSet = new Set(), typingMap = new Map(); // chat_id -> Map(user_id -> { name, timer })
 let replyTo = null, editMsg = null, attachFile = null, ws = null, lastTypingSent = 0;
 let adminTab = "users", adminQuery = "", admSearchTimer = null;
+let snowEnabled = localStorage.getItem(CACHE_PREFIX + "snow") !== "off";
+let soundEnabled = localStorage.getItem(CACHE_PREFIX + "sound") !== "off";
 
-const ACCENTS = ["#2AABEE", "#3dd68c", "#ff5c77", "#f5a623", "#a855f7", "#ec4899"];
+const ACCENTS = ["#38bdf8", "#fbbf24", "#3dd68c", "#ff5c77", "#a855f7", "#ec4899"];
+const PRESET_FONTS = {
+    system: { label: "Системный", css: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
+    nunito: { label: "Округлый (Nunito)", css: "'Nunito', system-ui, sans-serif" },
+    mono: { label: "JetBrains Mono", css: "'JetBrains Mono', monospace" },
+    serif: { label: "Элегантный (Playfair)", css: "'Playfair Display', Georgia, serif" }
+};
 const WALLPAPERS = [
-    { name: "Без фона", css: "none", thumb: "#171722" },
-    { name: "Неон", css: "radial-gradient(circle at 20% 20%, #1d2b53 0%, #0f0f17 80%)", thumb: "linear-gradient(135deg, #1d2b53, #0f0f17)" },
-    { name: "Закат", css: "radial-gradient(circle at 80% 10%, #3b1838 0%, #0f0f17 75%)", thumb: "linear-gradient(135deg, #3b1838, #0f0f17)" },
-    { name: "Изумруд", css: "radial-gradient(circle at 50% 0%, #12382d 0%, #0f0f17 80%)", thumb: "linear-gradient(135deg, #12382d, #0f0f17)" },
+    { name: "По умолчанию", css: "", thumb: "#111829" },
+    { name: "Северное сияние", css: "radial-gradient(circle at 20% 15%, #0f3642 0%, #0b101d 80%)", thumb: "linear-gradient(135deg, #0f3642, #0b101d)" },
+    { name: "Новогодняя ночь", css: "radial-gradient(circle at 80% 10%, #2e183b 0%, #0b101d 75%)", thumb: "linear-gradient(135deg, #2e183b, #0b101d)" },
+    { name: "Золотой иней", css: "radial-gradient(circle at 50% 0%, #332712 0%, #0b101d 80%)", thumb: "linear-gradient(135deg, #332712, #0b101d)" },
 ];
-const EMOJIS = ["😀", "😂", "❤️", "🔥", "👍", "👎", "😭", "😮", "🎉", "😎", "🤝", "💯", "🚀", "👀", "💀", "✨"];
+const EMOJIS = ["🎄", "🥂", "❄️", "✨", "🎁", "❤️", "🔥", "😂", "👍", "😭", "😮", "🎉", "😎", "🤝", "💯", "🚀"];
+const REACTIONS = ["🎄", "❤️", "🔥", "🥂", "😂", "👍"];
 
 const DEFAULT_UPDATES = [
     {
-        id: 1,
-        title: "v2.0 — Новый дизайн и 5 вкладок",
-        date: "18.12.2026",
-        text: "• Центрированная нижняя панель из 5 круглых кнопок\n• Вкладка «Обновления» с публикациями от @ichat\n• Мгновенный локальный кэш чатов и переписок\n• Загрузка своих шрифтов (.ttf/.woff2) и обоев\n• Подключён выделенный медиа-сервер"
+        id: 2027,
+        title: "v3.0 — Новогодний релиз iChat 2027 🎄",
+        date: "19.12.2026",
+        text: "• Новогодний дизайн 2027 + 5 тем (Dragon Glass, Winter Fun и др.)\n• Двойные галочки прочтения (✓ → ✓✓) в реальном времени\n• Счётчик участников и онлайн в группах + «Имя печатает...»\n• 4 встроенных шрифта + загрузка своего файла шрифта\n• Push-уведомления, вставка фото через Ctrl+V и умный кэш v3"
     }
 ];
 
 const CacheStore = {
     get(key, fallback = null) {
         try {
-            const raw = localStorage.getItem("ichat_c_" + key);
+            const raw = localStorage.getItem(CACHE_PREFIX + key);
             return raw ? JSON.parse(raw) : fallback;
         } catch { return fallback; }
     },
     set(key, val) {
-        try { localStorage.setItem("ichat_c_" + key, JSON.stringify(val)); } catch {}
+        try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(val)); } catch {}
     },
-    clearAll() {
+    clearSession() {
         try {
             Object.keys(localStorage)
-                .filter(k => k.startsWith("ichat_c_"))
+                .filter(k => k.startsWith(CACHE_PREFIX + "me") || k.startsWith(CACHE_PREFIX + "chats") || k.startsWith(CACHE_PREFIX + "msgs_"))
                 .forEach(k => localStorage.removeItem(k));
         } catch {}
     }
 };
 
 window.addEventListener("DOMContentLoaded", async () => {
+    // Очистка старых версий кэша, чтобы не было конфликтов
+    Object.keys(localStorage).filter(k => k.startsWith("ichat_c_")).forEach(k => localStorage.removeItem(k));
+
     restoreCustomization();
     initCustomStudio();
     initEmojiPicker();
+    initSnowfall();
+    updateCountdown();
+    setInterval(updateCountdown, 60000);
+
+    document.addEventListener("paste", handlePasteImage);
+
     if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/static/sw.js").catch(() => {});
     }
@@ -63,7 +82,7 @@ window.addEventListener("DOMContentLoaded", async () => {
         if (!cachedMe) startApp(false);
         else { paintMe(); loadChats(); }
     } catch {
-        CacheStore.clearAll();
+        CacheStore.clearSession();
         document.getElementById("app-screen").style.display = "none";
         document.getElementById("auth-screen").style.display = "flex";
     }
@@ -81,31 +100,99 @@ async function api(method, url, body = null, isForm = false) {
     const res = await fetch(url, opts);
     let data = null;
     try { data = await res.json(); } catch {}
-    if (!res.ok) {
-        throw new Error(typeof data?.detail === "string" ? data.detail : "Ошибка запроса (" + res.status + ")");
-    }
+    if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : "Ошибка сервера (" + res.status + ")");
     return data;
 }
 
+function updateCountdown() {
+    const el = document.getElementById("ny-countdown");
+    if (!el) return;
+    const now = new Date();
+    const ny = new Date(2027, 0, 1, 0, 0, 0);
+    const diff = ny - now;
+    if (diff <= 0) {
+        el.textContent = "🎉 С Новым 2027 Годом! Ура!";
+        return;
+    }
+    const days = Math.floor(diff / 86400000);
+    const hours = Math.floor((diff % 86400000) / 3600000);
+    el.textContent = `🎄 До Нового 2027 года: ${days} дн. ${hours} ч.`;
+}
+function initSnowfall() {
+    const canvas = document.getElementById("snow-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    let w = canvas.width = window.innerWidth;
+    let h = canvas.height = window.innerHeight;
+    window.addEventListener("resize", () => { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; });
+
+    const flakes = Array.from({ length: 42 }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: Math.random() * 2.4 + 1,
+        s: Math.random() * 0.7 + 0.35,
+        d: Math.random() * 1.5
+    }));
+
+    function draw() {
+        ctx.clearRect(0, 0, w, h);
+        if (snowEnabled) {
+            ctx.fillStyle = "rgba(235, 246, 255, 0.55)";
+            ctx.beginPath();
+            for (const f of flakes) {
+                ctx.moveTo(f.x, f.y);
+                ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+                f.y += f.s;
+                f.x += Math.sin(f.y * 0.015 + f.d) * 0.35;
+                if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
+            }
+            ctx.fill();
+        }
+        requestAnimationFrame(draw);
+    }
+    draw();
+}
+
+function toggleSnow() {
+    snowEnabled = !snowEnabled;
+    localStorage.setItem(CACHE_PREFIX + "snow", snowEnabled ? "on" : "off");
+    const btn = document.getElementById("snow-toggle-btn");
+    if (btn) btn.textContent = snowEnabled ? "Включён" : "Выключен";
+}
+
+function applySiteTheme(themeName) {
+    document.documentElement.setAttribute("data-theme", themeName);
+    localStorage.setItem(CACHE_PREFIX + "theme", themeName);
+    document.querySelectorAll(".theme-btn").forEach(b => b.classList.toggle("active", b.dataset.t === themeName));
+}
+
 function restoreCustomization() {
-    const acc = localStorage.getItem("ichat_accent");
+    const theme = localStorage.getItem(CACHE_PREFIX + "theme") || "new-year";
+    applySiteTheme(theme);
+
+    const snowBtn = document.getElementById("snow-toggle-btn");
+    if (snowBtn) snowBtn.textContent = snowEnabled ? "Включён" : "Выключен";
+
+    const acc = localStorage.getItem(CACHE_PREFIX + "accent");
     if (acc) {
         document.documentElement.style.setProperty("--accent", acc);
         const picker = document.getElementById("color-picker");
         if (picker) picker.value = acc;
     }
-    const sz = localStorage.getItem("ichat_size");
-    if (sz) document.documentElement.style.setProperty("--msg-size", sz);
-    const wall = localStorage.getItem("ichat_wall");
+
+    const wall = localStorage.getItem(CACHE_PREFIX + "wall");
     if (wall) document.documentElement.style.setProperty("--chat-wall", wall);
-    const fontData = localStorage.getItem("ichat_font_data");
-    const fontName = localStorage.getItem("ichat_font_name");
+
+    const fontData = localStorage.getItem(CACHE_PREFIX + "font_data");
+    const fontName = localStorage.getItem(CACHE_PREFIX + "font_name");
+    const presetKey = localStorage.getItem(CACHE_PREFIX + "font_preset");
     if (fontData && fontName) injectFontFace(fontData, fontName);
+    else if (presetKey && PRESET_FONTS[presetKey]) applyPresetFont(presetKey);
 }
 
 function initCustomStudio() {
     const sw = document.getElementById("accent-swatches");
-    const curAcc = localStorage.getItem("ichat_accent") || "#2AABEE";
+    const curAcc = localStorage.getItem(CACHE_PREFIX + "accent") || "#38bdf8";
     sw.innerHTML = ACCENTS.map(c =>
         `<button type="button" class="swatch ${c.toLowerCase() === curAcc.toLowerCase() ? 'active' : ''}" style="background:${c}" onclick="applyAccent('${c}')"></button>`
     ).join("");
@@ -118,15 +205,20 @@ function initCustomStudio() {
 
 function applyAccent(color) {
     document.documentElement.style.setProperty("--accent", color);
-    localStorage.setItem("ichat_accent", color);
+    localStorage.setItem(CACHE_PREFIX + "accent", color);
     const picker = document.getElementById("color-picker");
     if (picker) picker.value = color;
     initCustomStudio();
 }
 
-function applyFontSize(sz) {
-    document.documentElement.style.setProperty("--msg-size", sz);
-    localStorage.setItem("ichat_size", sz);
+function applyPresetFont(key) {
+    const f = PRESET_FONTS[key] || PRESET_FONTS.system;
+    localStorage.removeItem(CACHE_PREFIX + "font_data");
+    localStorage.removeItem(CACHE_PREFIX + "font_name");
+    localStorage.setItem(CACHE_PREFIX + "font_preset", key);
+    document.documentElement.style.setProperty("--font-main", f.css);
+    const st = document.getElementById("font-status");
+    if (st) st.textContent = "Шрифт: " + f.label;
 }
 
 function injectFontFace(dataUrl, fileName) {
@@ -139,33 +231,30 @@ function injectFontFace(dataUrl, fileName) {
     styleEl.textContent = `@font-face { font-family: 'UserCustomFont'; src: url('${dataUrl}'); }`;
     document.documentElement.style.setProperty("--font-main", "'UserCustomFont', system-ui, sans-serif");
     const st = document.getElementById("font-status");
-    if (st) st.textContent = "Активный шрифт: " + fileName;
+    if (st) st.textContent = "Свой шрифт: " + fileName;
 }
 
 function uploadCustomFont(e) {
     const f = e.target.files[0];
     if (!f) return;
-    if (f.size > 3 * 1024 * 1024) { alert("Файл шрифта слишком большой (максимум 3 МБ)"); return; }
+    if (f.size > 3 * 1024 * 1024) { alert("Максимум 3 МБ"); return; }
     const reader = new FileReader();
     reader.onload = () => {
-        try { localStorage.setItem("ichat_font_data", reader.result); localStorage.setItem("ichat_font_name", f.name); } catch {}
+        try { localStorage.setItem(CACHE_PREFIX + "font_data", reader.result); localStorage.setItem(CACHE_PREFIX + "font_name", f.name); } catch {}
         injectFontFace(reader.result, f.name);
     };
     reader.readAsDataURL(f);
 }
 
-function resetFont() {
-    localStorage.removeItem("ichat_font_data");
-    localStorage.removeItem("ichat_font_name");
-    document.documentElement.style.setProperty("--font-main", "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif");
-    document.getElementById("font-status").textContent = "Шрифт: Системный";
-}
-
 function applyWallpaperPreset(idx) { applyWallpaper(WALLPAPERS[idx].css); }
 function applyWallpaper(cssVal) {
-    const val = cssVal || "none";
-    document.documentElement.style.setProperty("--chat-wall", val);
-    localStorage.setItem("ichat_wall", val);
+    if (!cssVal) {
+        localStorage.removeItem(CACHE_PREFIX + "wall");
+        document.documentElement.style.removeProperty("--chat-wall");
+        return;
+    }
+    document.documentElement.style.setProperty("--chat-wall", cssVal);
+    localStorage.setItem(CACHE_PREFIX + "wall", cssVal);
 }
 
 function uploadWallpaper(e) {
@@ -174,14 +263,56 @@ function uploadWallpaper(e) {
     const reader = new FileReader();
     reader.onload = () => {
         const css = `url('${reader.result}')`;
-        try { localStorage.setItem("ichat_wall", css); } catch {}
+        try { localStorage.setItem(CACHE_PREFIX + "wall", css); } catch {}
         document.documentElement.style.setProperty("--chat-wall", css);
     };
     reader.readAsDataURL(f);
 }
 
 function resetCustom() {
-    applyAccent("#2AABEE"); applyFontSize("15px"); resetFont(); applyWallpaper("none");
+    localStorage.removeItem(CACHE_PREFIX + "accent");
+    document.documentElement.style.removeProperty("--accent");
+    applySiteTheme("new-year");
+    applyPresetFont("system");
+    applyWallpaper("");
+    initCustomStudio();
+}
+
+function requestPushAndSound() {
+    soundEnabled = !soundEnabled;
+    localStorage.setItem(CACHE_PREFIX + "sound", soundEnabled ? "on" : "off");
+    const btn = document.getElementById("push-btn");
+    if (btn) btn.textContent = soundEnabled ? "🔔" : "🔕";
+    if (soundEnabled && "Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().catch(() => {});
+    }
+    if (soundEnabled) playBellSound();
+}
+
+function playBellSound() {
+    if (!soundEnabled) return;
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.25);
+    } catch {}
+}
+
+function showPushNotify(msg) {
+    playBellSound();
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (document.visibilityState === "visible" && msg.chat_id === activeChatId) return;
+    const title = msg.sender?.display_name || "iChat 2027";
+    const body = msg.text || (msg.image_url ? "📷 Фотография" : "Новое сообщение");
+    const n = new Notification(title, { body, tag: "ichat-" + msg.chat_id });
+    n.onclick = () => { window.focus(); openChat(msg.chat_id); n.close(); };
 }
 function switchDock(tabName) {
     document.querySelectorAll(".tab-view").forEach(el => {
@@ -218,7 +349,7 @@ function switchAuthTab(mode) {
     document.getElementById("tab-reg").classList.toggle("active", mode === "register");
     document.getElementById("f-display").style.display = mode === "register" ? "block" : "none";
     document.getElementById("captcha-box").style.display = mode === "register" ? "block" : "none";
-    document.getElementById("auth-btn").textContent = mode === "login" ? "Войти" : "Создать аккаунт";
+    document.getElementById("auth-btn").textContent = mode === "login" ? "Войти в iChat" : "Создать аккаунт";
     document.getElementById("auth-error").textContent = "";
     document.getElementById("auth-error").style.color = "var(--danger)";
     document.getElementById("user-hint").textContent = "";
@@ -279,6 +410,8 @@ async function submitAuth(e) {
 async function startApp(fromCache = false) {
     document.getElementById("auth-screen").style.display = "none";
     document.getElementById("app-screen").style.display = "flex";
+    const pushBtn = document.getElementById("push-btn");
+    if (pushBtn) pushBtn.textContent = soundEnabled ? "🔔" : "🔕";
     paintMe();
     renderUpdates();
     if (fromCache && chats.length) renderChatList();
@@ -291,11 +424,13 @@ function paintMe() {
     if (isSuperAdmin) me.role = "admin";
 
     document.getElementById("prof-name-title").textContent = me.display_name;
-    document.getElementById("prof-tag-sub").textContent = "@" + me.username;
+    document.getElementById("prof-tag-sub").textContent = "@" + me.username + " • в сети";
     document.getElementById("edit-display").value = me.display_name;
     document.getElementById("edit-username").value = me.username;
-    setAva(document.getElementById("prof-ava"), me.avatar_url, me.display_name);
+    const bioInp = document.getElementById("edit-bio");
+    if (bioInp) bioInp.value = localStorage.getItem(CACHE_PREFIX + "bio_" + me.id) || "";
 
+    setAva(document.getElementById("prof-ava"), me.avatar_url, me.display_name);
     const dockAva = document.getElementById("dock-ava-circle");
     if (me.avatar_url) dockAva.innerHTML = `<img src="${me.avatar_url}" alt="">`;
     else dockAva.textContent = (me.display_name || "U")[0].toUpperCase();
@@ -316,7 +451,7 @@ function setAva(el, url, name) {
 
 function getUpdatesList() {
     try {
-        const saved = localStorage.getItem("ichat_changelog");
+        const saved = localStorage.getItem(CACHE_PREFIX + "changelog");
         return saved ? JSON.parse(saved) : DEFAULT_UPDATES;
     } catch { return DEFAULT_UPDATES; }
 }
@@ -343,9 +478,8 @@ function publishUpdate() {
     const text = document.getElementById("upd-text").value.trim();
     if (!title || !text) return;
     const list = getUpdatesList();
-    const today = new Date().toLocaleDateString("ru-RU");
-    list.unshift({ id: Date.now(), title, date: today, text });
-    localStorage.setItem("ichat_changelog", JSON.stringify(list));
+    list.unshift({ id: Date.now(), title, date: new Date().toLocaleDateString("ru-RU"), text });
+    localStorage.setItem(CACHE_PREFIX + "changelog", JSON.stringify(list));
     document.getElementById("upd-title").value = "";
     document.getElementById("upd-text").value = "";
     renderUpdates();
@@ -353,14 +487,14 @@ function publishUpdate() {
 
 function deleteUpdate(id) {
     if (me?.username?.toLowerCase() !== "ichat") return;
-    const list = getUpdatesList().filter(u => u.id !== id);
-    localStorage.setItem("ichat_changelog", JSON.stringify(list));
+    localStorage.setItem(CACHE_PREFIX + "changelog", JSON.stringify(getUpdatesList().filter(u => u.id !== id)));
     renderUpdates();
 }
 async function loadChats() {
     chats = await api("GET", "/api/chats");
     CacheStore.set("chats", chats);
     renderChatList();
+    if (activeChatId) renderHeader();
     const totalUnread = chats.reduce((s, c) => s + (c.unread || 0), 0);
     const badge = document.getElementById("dock-badge");
     badge.style.display = totalUnread > 0 ? "inline-block" : "none";
@@ -376,7 +510,6 @@ async function renderChatList() {
     const list = document.getElementById("chat-list");
     const q = document.getElementById("search-input").value.trim();
     list.innerHTML = "";
-
     const needle = q.replace(/^@/, "").toLowerCase();
     const filtered = q ? chats.filter(c => c.title.toLowerCase().includes(needle) || c.peer?.username.includes(needle)) : chats;
 
@@ -386,7 +519,7 @@ async function renderChatList() {
         item.onclick = () => openChat(c.id);
 
         const last = c.last_message;
-        let preview = c.type === "dm" ? "Напишите первым" : "Нет сообщений";
+        let preview = c.type === "dm" ? "Напишите первым" : `${c.member_count || 0} участников`;
         if (last) preview = last.deleted ? "Сообщение удалено" : (last.text || (last.has_image ? "📷 Фото" : ""));
 
         const avaUrl = c.type === "dm" && c.peer ? c.peer.avatar_url : c.avatar_url;
@@ -442,7 +575,7 @@ function searchPeopleTab() {
     peopleTimer = setTimeout(async () => {
         const q = document.getElementById("people-search").value.trim().replace(/^@/, "");
         const box = document.getElementById("people-list");
-        if (!q) { box.innerHTML = `<div class="empty-hint">Введите @юзернейм сверху</div>`; return; }
+        if (!q) { box.innerHTML = `<div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей</div>`; return; }
         try {
             const users = await api("GET", "/api/users/search?q=" + encodeURIComponent(q));
             box.innerHTML = "";
@@ -451,7 +584,6 @@ function searchPeopleTab() {
         } catch {}
     }, 250);
 }
-
 async function openChat(chatId) {
     activeChatId = chatId;
     document.getElementById("app-screen").classList.add("in-chat");
@@ -459,6 +591,9 @@ async function openChat(chatId) {
     document.getElementById("conv-pane").style.display = "flex";
     cancelCtx();
     clearAttach();
+
+    const chatObj = chats.find(c => c.id === chatId);
+    peerLastReadId = chatObj?.peer_last_read_id || 0;
     renderHeader();
     renderChatList();
 
@@ -471,17 +606,21 @@ async function openChat(chatId) {
     const data = await api("GET", `/api/chats/${chatId}/messages`);
     const fresh = data.messages || [];
     hasMore = Boolean(data.has_more);
-    const isSame = cachedMsgs && JSON.stringify(cachedMsgs) === JSON.stringify(fresh.slice(-100));
+    peerLastReadId = Math.max(peerLastReadId, data.peer_last_read_id || 0);
+
+    const isSame = cachedMsgs && JSON.stringify(cachedMsgs) === JSON.stringify(fresh.slice(-80));
     messages = fresh;
-    CacheStore.set("msgs_" + chatId, messages.slice(-100));
+    CacheStore.set("msgs_" + chatId, messages.slice(-80));
     if (!isSame) renderMessages(true);
 
-    const chat = chats.find(c => c.id === chatId);
-    if (chat && chat.unread > 0 && messages.length > 0) {
-        chat.unread = 0;
-        CacheStore.set("chats", chats);
-        renderChatList();
-        api("POST", `/api/chats/${chatId}/read`, { message_id: messages[messages.length - 1].id }).catch(() => {});
+    if (messages.length > 0) {
+        const lastId = messages[messages.length - 1].id;
+        if (chatObj && chatObj.unread > 0) {
+            chatObj.unread = 0;
+            CacheStore.set("chats", chats);
+            renderChatList();
+        }
+        api("POST", `/api/chats/${chatId}/read`, { message_id: lastId }).catch(() => {});
     }
 }
 
@@ -504,16 +643,20 @@ function renderHeader() {
     setAva(document.getElementById("chat-ava"), avaUrl, chat.title);
 
     const sub = document.getElementById("chat-sub");
-    if (typingMap.has(chat.id)) {
-        sub.textContent = "печатает...";
+    const chatTypers = typingMap.get(chat.id);
+    if (chatTypers && chatTypers.size > 0) {
+        const names = Array.from(chatTypers.values()).map(v => v.name);
+        sub.textContent = chat.type === "dm" ? "печатает..." : `${names.join(", ")} печатает...`;
         sub.className = "head-sub online";
     } else if (chat.type === "dm" && chat.peer) {
         const on = onlineSet.has(chat.peer.id);
         sub.textContent = on ? "в сети" : "@" + chat.peer.username;
         sub.className = on ? "head-sub online" : "head-sub";
     } else {
-        sub.textContent = `${chat.member_count || 0} участников`;
-        sub.className = "head-sub";
+        const total = chat.member_count || 0;
+        const onCnt = chat.online_count || 0;
+        sub.textContent = onCnt > 0 ? `${total} участников, ${onCnt} в сети` : `${total} участников`;
+        sub.className = onCnt > 0 ? "head-sub online" : "head-sub";
     }
 }
 
@@ -576,13 +719,39 @@ function renderMessages(scrollBottom = false) {
                 txt.textContent = m.text;
                 bubble.appendChild(txt);
             }
+            if (m._reactions && Object.keys(m._reactions).length > 0) {
+                const rWrap = document.createElement("div");
+                rWrap.className = "react-pills";
+                for (const [em, cnt] of Object.entries(m._reactions)) {
+                    const pill = document.createElement("span");
+                    pill.className = "react-pill";
+                    pill.textContent = `${em} ${cnt}`;
+                    rWrap.appendChild(pill);
+                }
+                bubble.appendChild(rWrap);
+            }
         }
 
         const timeStr = m.created_at ? new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
-        const statusMark = own && !m.deleted ? (m._pending ? " ⏳" : " ✓") : "";
         const meta = document.createElement("div");
         meta.className = "b-meta";
-        meta.textContent = (m.edited_at && !m.deleted ? "изм. " : "") + timeStr + statusMark;
+        const timeSpan = document.createElement("span");
+        timeSpan.textContent = (m.edited_at && !m.deleted ? "изм. " : "") + timeStr;
+        meta.appendChild(timeSpan);
+
+        if (own && !m.deleted) {
+            const tick = document.createElement("span");
+            if (m._pending) {
+                tick.textContent = "⏳";
+            } else if (chat?.type !== "global" && typeof m.id === "number" && m.id <= peerLastReadId) {
+                tick.textContent = "✓✓";
+                tick.className = "tick-read";
+            } else {
+                tick.textContent = "✓";
+            }
+            meta.appendChild(tick);
+        }
+
         bubble.appendChild(meta);
         row.appendChild(bubble);
 
@@ -594,24 +763,23 @@ function renderMessages(scrollBottom = false) {
             repBtn.onclick = () => { editMsg = null; replyTo = m; showCtx("Ответ: " + (m.text || "Фото")); };
             acts.appendChild(repBtn);
 
+            REACTIONS.forEach(em => {
+                const rb = document.createElement("button");
+                rb.textContent = em;
+                rb.onclick = () => sendReaction(m.id, em);
+                acts.appendChild(rb);
+            });
+
             if (own && m.text) {
                 const edBtn = document.createElement("button");
                 edBtn.textContent = "Изменить";
-                edBtn.onclick = () => {
-                    replyTo = null; editMsg = m;
-                    document.getElementById("msg-inp").value = m.text;
-                    showCtx("Редактирование");
-                };
+                edBtn.onclick = () => { replyTo = null; editMsg = m; document.getElementById("msg-inp").value = m.text; showCtx("Редактирование"); };
                 acts.appendChild(edBtn);
             }
-
             if (own || me.role === "admin") {
                 const delBtn = document.createElement("button");
                 delBtn.textContent = "Удалить";
-                delBtn.onclick = async () => {
-                    await api("DELETE", `/api/messages/${m.id}`);
-                    openChat(activeChatId);
-                };
+                delBtn.onclick = async () => { await api("DELETE", `/api/messages/${m.id}`); openChat(activeChatId); };
                 acts.appendChild(delBtn);
             }
             row.appendChild(acts);
@@ -624,7 +792,6 @@ function renderMessages(scrollBottom = false) {
         sc.scrollTop = sc.scrollHeight;
     }
 }
-
 function initEmojiPicker() {
     document.getElementById("emoji-pop").innerHTML = EMOJIS.map(em => `<span onclick="insertEmoji('${em}')">${em}</span>`).join("");
 }
@@ -634,14 +801,19 @@ function toggleEmojiPicker() {
 }
 function insertEmoji(em) {
     const inp = document.getElementById("msg-inp");
-    inp.value += em; inp.focus();
+    inp.value += em;
+    inp.focus();
 }
 function showCtx(text) {
     document.getElementById("ctx-text").textContent = text;
     document.getElementById("ctx-bar").style.display = "flex";
     document.getElementById("msg-inp").focus();
 }
-function cancelCtx() { replyTo = null; editMsg = null; document.getElementById("ctx-bar").style.display = "none"; }
+function cancelCtx() {
+    replyTo = null; editMsg = null;
+    document.getElementById("ctx-bar").style.display = "none";
+}
+
 function onFileSelect(e) {
     const f = e.target.files[0];
     if (!f) return;
@@ -649,12 +821,40 @@ function onFileSelect(e) {
     document.getElementById("attach-name").textContent = "📎 " + f.name;
     document.getElementById("attach-bar").style.display = "flex";
 }
-function clearAttach() { attachFile = null; document.getElementById("file-inp").value = ""; document.getElementById("attach-bar").style.display = "none"; }
+function handlePasteImage(e) {
+    if (!activeChatId || !e.clipboardData) return;
+    for (const item of e.clipboardData.items) {
+        if (item.type.startsWith("image/")) {
+            const f = item.getAsFile();
+            if (f) {
+                attachFile = f;
+                document.getElementById("attach-name").textContent = "📎 Скриншот из буфера";
+                document.getElementById("attach-bar").style.display = "flex";
+            }
+        }
+    }
+}
+function clearAttach() {
+    attachFile = null;
+    document.getElementById("file-inp").value = "";
+    document.getElementById("attach-bar").style.display = "none";
+}
+
 function sendTypingEvent() {
     if (ws?.readyState === WebSocket.OPEN && activeChatId && Date.now() - lastTypingSent > 2500) {
         lastTypingSent = Date.now();
-        ws.send(JSON.stringify({ type: "typing", chat_id: activeChatId }));
+        ws.send(JSON.stringify({ type: "typing", chat_id: activeChatId, display_name: me.display_name }));
     }
+}
+
+async function sendReaction(msgId, emoji) {
+    const m = messages.find(x => x.id === msgId);
+    if (m) {
+        m._reactions = m._reactions || {};
+        m._reactions[emoji] = (m._reactions[emoji] || 0) + 1;
+        renderMessages(false);
+    }
+    api("POST", `/api/messages/${msgId}/react`, { emoji }).catch(() => {});
 }
 
 async function sendMessage(e) {
@@ -705,7 +905,7 @@ async function sendMessage(e) {
             else messages[idx] = realMsg;
         } else if (!messages.some(m => m.id === realMsg.id)) messages.push(realMsg);
 
-        CacheStore.set("msgs_" + targetChatId, messages.filter(m => !m._pending).slice(-100));
+        CacheStore.set("msgs_" + targetChatId, messages.filter(m => !m._pending).slice(-80));
         if (activeChatId === targetChatId) renderMessages(false);
         loadChats();
     } catch (err) {
@@ -730,15 +930,43 @@ function connectWS() {
             else if (ev.user_id != null) ev.online ? onlineSet.add(ev.user_id) : onlineSet.delete(ev.user_id);
             renderHeader();
         } else if (ev.type === "typing" && ev.user_id !== me.id) {
-            clearTimeout(typingMap.get(ev.chat_id));
-            typingMap.set(ev.chat_id, setTimeout(() => { typingMap.delete(ev.chat_id); renderHeader(); }, 3000));
+            if (!typingMap.has(ev.chat_id)) typingMap.set(ev.chat_id, new Map());
+            const chatTypers = typingMap.get(ev.chat_id);
+            if (chatTypers.has(ev.user_id)) clearTimeout(chatTypers.get(ev.user_id).timer);
+            const typerName = ev.display_name || ev.username || "Кто-то";
+            const timer = setTimeout(() => {
+                chatTypers.delete(ev.user_id);
+                if (ev.chat_id === activeChatId) renderHeader();
+            }, 3200);
+            chatTypers.set(ev.user_id, { name: typerName, timer });
             if (ev.chat_id === activeChatId) renderHeader();
+        } else if (ev.type === "read" && ev.user_id !== me.id) {
+            if (ev.chat_id === activeChatId) {
+                peerLastReadId = Math.max(peerLastReadId, ev.message_id || 0);
+                renderMessages(false);
+            }
+        } else if (ev.type === "message_react" && ev.user_id !== me.id) {
+            if (ev.chat_id === activeChatId) {
+                const m = messages.find(x => x.id === ev.message_id);
+                if (m) {
+                    m._reactions = m._reactions || {};
+                    m._reactions[ev.emoji] = (m._reactions[ev.emoji] || 0) + 1;
+                    renderMessages(false);
+                }
+            }
         } else if (ev.type === "message_new" && ev.message) {
+            if (ev.message.sender?.id !== me.id) showPushNotify(ev.message);
             if (ev.message.chat_id === activeChatId) {
                 const pendingIdx = messages.findIndex(m => m._pending && m.text === ev.message.text);
                 if (pendingIdx !== -1) { messages[pendingIdx] = ev.message; renderMessages(false); }
-                else if (!messages.some(m => m.id === ev.message.id)) { messages.push(ev.message); renderMessages(true); }
-                CacheStore.set("msgs_" + activeChatId, messages.filter(m => !m._pending).slice(-100));
+                else if (!messages.some(m => m.id === ev.message.id)) {
+                    messages.push(ev.message);
+                    renderMessages(true);
+                    if (ev.message.sender?.id !== me.id) {
+                        api("POST", `/api/chats/${activeChatId}/read`, { message_id: ev.message.id }).catch(() => {});
+                    }
+                }
+                CacheStore.set("msgs_" + activeChatId, messages.filter(m => !m._pending).slice(-80));
             }
             loadChats();
         } else if ((ev.type === "message_edited" || ev.type === "message_deleted") && (ev.chat_id === activeChatId || ev.message?.chat_id === activeChatId)) {
@@ -747,7 +975,7 @@ function connectWS() {
             loadChats();
         } else if (ev.type === "account_status" && me.username?.toLowerCase() !== "ichat") {
             me.status = ev.status; CacheStore.set("me", me); paintMe();
-            if (ev.status === "banned") { CacheStore.clearAll(); location.reload(); }
+            if (ev.status === "banned") { CacheStore.clearSession(); location.reload(); }
         } else if (ev.type === "role_changed") {
             me.role = me.username?.toLowerCase() === "ichat" ? "admin" : ev.role;
             CacheStore.set("me", me); paintMe();
@@ -771,16 +999,17 @@ async function saveProfile() {
             display_name: document.getElementById("edit-display").value.trim(),
             username: document.getElementById("edit-username").value.trim()
         });
+        const bioVal = document.getElementById("edit-bio")?.value.trim() || "";
+        localStorage.setItem(CACHE_PREFIX + "bio_" + me.id, bioVal);
         CacheStore.set("me", me); paintMe(); alert("Профиль обновлён!");
     } catch (err) { alert(err.message); }
 }
 
 async function logout() {
-    CacheStore.clearAll();
+    CacheStore.clearSession();
     await api("POST", "/api/auth/logout").catch(() => {});
     location.reload();
 }
-
 function showModalBox(title, maxWidth = "450px") {
     const bg = document.getElementById("modal-bg");
     bg.style.zIndex = "9999"; bg.style.display = "flex";
@@ -808,19 +1037,32 @@ async function createGroup() {
     } catch (err) { alert(err.message); }
 }
 
-function openChatInfo() {
+async function openChatInfo() {
     const chat = chats.find(c => c.id === activeChatId);
     if (!chat) return;
     showModalBox(chat.title, "450px");
-    const subText = chat.type === "dm" && chat.peer ? "@" + chat.peer.username : `${chat.member_count || 0} участников`;
-    const leaveBtn = chat.type === "group" ? `<button class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть группу</button>` : "";
-    document.getElementById("modal-body").innerHTML = `<div style="color:var(--subtext)">${subText}</div>${leaveBtn}`;
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка участников...</div>`;
+    try {
+        const full = await api("GET", `/api/chats/${chat.id}`);
+        const subText = full.type === "dm" && full.peer
+            ? "@" + full.peer.username
+            : `${full.member_count || 0} участников (${full.online_count || 0} в сети)`;
+        const membersHtml = (full.members || []).map(m =>
+            `<div class="admin-card" style="padding:8px 12px"><div class="chat-top"><b>${m.display_name} (@${m.username})</b><span style="color:${m.online ? 'var(--ok)' : 'var(--subtext)'};font-size:12px">${m.online ? '● в сети' : 'офлайн'}</span></div></div>`
+        ).join("");
+        const leaveBtn = full.type === "group" ? `<button class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть группу</button>` : "";
+        body.innerHTML = `<div style="color:var(--subtext)">${subText}</div>${membersHtml}${leaveBtn}`;
+    } catch {
+        body.innerHTML = `<div style="color:var(--subtext)">${chat.member_count || 0} участников</div>`;
+    }
 }
 async function leaveCurrentGroup() {
     if (!activeChatId) return;
     await api("DELETE", `/api/chats/${activeChatId}/members/me`);
     closeModal(); closeChat(); loadChats();
 }
+
 async function openAdminModal(tab = adminTab) {
     adminTab = tab;
     showModalBox("🛡️ Центр управления iChat", "640px");
@@ -833,7 +1075,6 @@ async function openAdminModal(tab = adminTab) {
     `;
     if (adminTab === "users") await renderAdminUsers(); else await renderAdminIps();
 }
-
 async function renderAdminUsers() {
     const box = document.getElementById("admin-content");
     try {
@@ -856,7 +1097,7 @@ async function renderAdminUsers() {
             const onlineDot = u.online ? `<span style="color:var(--ok);font-size:11px">● в сети</span>` : `<span style="color:var(--subtext);font-size:11px">○ офлайн</span>`;
             const roleBadge = isSuper
                 ? `<span style="background:#f5a623;color:#000;font-weight:800;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px">👑 ГЛАВНЫЙ АДМИН</span>`
-                : (u.role === "admin" ? `<span style="background:var(--accent);color:#fff;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px">ADMIN</span>` : "");
+                : (u.role === "admin" ? `<span style="background:var(--accent);color:#000;font-size:10px;padding:2px 6px;border-radius:6px;margin-left:6px">ADMIN</span>` : "");
             const stBadge = u.status === "frozen" ? `<span style="color:#60a5fa;font-size:12px">❄️ Заморожен</span>`
                 : (u.status === "banned" ? `<span style="color:var(--danger);font-size:12px">⛔ Забанен</span>` : `<span style="color:var(--ok);font-size:12px">🟢 Активен</span>`);
 
@@ -875,10 +1116,7 @@ async function renderAdminUsers() {
                         <div class="ava" style="width:38px;height:38px;font-size:15px">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
                         <div style="flex:1;min-width:0">
                             <div class="chat-top"><span><b>${u.display_name}</b> <span style="color:var(--subtext)">@${u.username}</span>${roleBadge}</span>${stBadge}</div>
-                            <div style="font-size:11.5px;color:var(--subtext);display:flex;justify-content:space-between;margin-top:2px">
-                                <span>ID: #${u.id} • IP: ${u.last_ip || "неизвестен"}</span>
-                                ${onlineDot}
-                            </div>
+                            <div style="font-size:11.5px;color:var(--subtext);display:flex;justify-content:space-between;margin-top:2px"><span>ID: #${u.id} • IP: ${u.last_ip || "неизвестен"}</span>${onlineDot}</div>
                         </div>
                     </div>
                     ${controls}
