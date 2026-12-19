@@ -160,15 +160,37 @@ function toggleSnow() {
     if (btn) btn.textContent = snowEnabled ? "Включён" : "Выключен";
 }
 
-function applySiteTheme(themeName) {
+function applySiteTheme(themeName, resetOverrides = true) {
+    if (resetOverrides) {
+        localStorage.removeItem(CACHE_PREFIX + "accent");
+        document.documentElement.style.removeProperty("--accent");
+        localStorage.removeItem(CACHE_PREFIX + "wall");
+        document.documentElement.style.removeProperty("--chat-wall");
+    }
+
     document.documentElement.setAttribute("data-theme", themeName);
     localStorage.setItem(CACHE_PREFIX + "theme", themeName);
-    document.querySelectorAll(".theme-btn").forEach(b => b.classList.toggle("active", b.dataset.t === themeName));
+
+    document.querySelectorAll(".theme-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.t === themeName);
+    });
+
+    const themeColors = {
+        "new-year": "#0b101d",
+        "dragon-glass": "#07110e",
+        "winter-fun": "#10192b",
+        "cyber-neon": "#0c0818",
+        "midnight-gold": "#0d0c0a"
+    };
+    const meta = document.getElementById("meta-theme-color");
+    if (meta) meta.setAttribute("content", themeColors[themeName] || "#0b101d");
+
+    if (typeof initCustomStudio === "function") initCustomStudio();
 }
 
 function restoreCustomization() {
     const theme = localStorage.getItem(CACHE_PREFIX + "theme") || "new-year";
-    applySiteTheme(theme);
+    applySiteTheme(theme, false);
 
     const snowBtn = document.getElementById("snow-toggle-btn");
     if (snowBtn) snowBtn.textContent = snowEnabled ? "Включён" : "Выключен";
@@ -192,15 +214,18 @@ function restoreCustomization() {
 
 function initCustomStudio() {
     const sw = document.getElementById("accent-swatches");
-    const curAcc = localStorage.getItem(CACHE_PREFIX + "accent") || "#38bdf8";
+    if (!sw) return;
+    const curAcc = localStorage.getItem(CACHE_PREFIX + "accent") || "";
     sw.innerHTML = ACCENTS.map(c =>
         `<button type="button" class="swatch ${c.toLowerCase() === curAcc.toLowerCase() ? 'active' : ''}" style="background:${c}" onclick="applyAccent('${c}')"></button>`
     ).join("");
 
     const wp = document.getElementById("wall-presets");
-    wp.innerHTML = WALLPAPERS.map((w, i) =>
-        `<div class="wall-thumb" style="background:${w.thumb}" title="${w.name}" onclick="applyWallpaperPreset(${i})"></div>`
-    ).join("");
+    if (wp) {
+        wp.innerHTML = WALLPAPERS.map((w, i) =>
+            `<div class="wall-thumb" style="background:${w.thumb}" title="${w.name}" onclick="applyWallpaperPreset(${i})"></div>`
+        ).join("");
+    }
 }
 
 function applyAccent(color) {
@@ -215,8 +240,13 @@ function applyPresetFont(key) {
     const f = PRESET_FONTS[key] || PRESET_FONTS.system;
     localStorage.removeItem(CACHE_PREFIX + "font_data");
     localStorage.removeItem(CACHE_PREFIX + "font_name");
+    const customStyle = document.getElementById("custom-user-font");
+    if (customStyle) customStyle.remove();
+
     localStorage.setItem(CACHE_PREFIX + "font_preset", key);
     document.documentElement.style.setProperty("--font-main", f.css);
+    document.body.style.fontFamily = f.css;
+
     const st = document.getElementById("font-status");
     if (st) st.textContent = "Шрифт: " + f.label;
 }
@@ -230,6 +260,7 @@ function injectFontFace(dataUrl, fileName) {
     }
     styleEl.textContent = `@font-face { font-family: 'UserCustomFont'; src: url('${dataUrl}'); }`;
     document.documentElement.style.setProperty("--font-main", "'UserCustomFont', system-ui, sans-serif");
+    document.body.style.fontFamily = "'UserCustomFont', system-ui, sans-serif";
     const st = document.getElementById("font-status");
     if (st) st.textContent = "Свой шрифт: " + fileName;
 }
@@ -240,7 +271,10 @@ function uploadCustomFont(e) {
     if (f.size > 3 * 1024 * 1024) { alert("Максимум 3 МБ"); return; }
     const reader = new FileReader();
     reader.onload = () => {
-        try { localStorage.setItem(CACHE_PREFIX + "font_data", reader.result); localStorage.setItem(CACHE_PREFIX + "font_name", f.name); } catch {}
+        try {
+            localStorage.setItem(CACHE_PREFIX + "font_data", reader.result);
+            localStorage.setItem(CACHE_PREFIX + "font_name", f.name);
+        } catch {}
         injectFontFace(reader.result, f.name);
     };
     reader.readAsDataURL(f);
@@ -270,12 +304,8 @@ function uploadWallpaper(e) {
 }
 
 function resetCustom() {
-    localStorage.removeItem(CACHE_PREFIX + "accent");
-    document.documentElement.style.removeProperty("--accent");
-    applySiteTheme("new-year");
+    applySiteTheme("new-year", true);
     applyPresetFont("system");
-    applyWallpaper("");
-    initCustomStudio();
 }
 
 function requestPushAndSound() {
@@ -303,6 +333,16 @@ function playBellSound() {
         osc.connect(gain); gain.connect(ctx.destination);
         osc.start(); osc.stop(ctx.currentTime + 0.25);
     } catch {}
+}
+
+function showPushNotify(msg) {
+    playBellSound();
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (document.visibilityState === "visible" && msg.chat_id === activeChatId) return;
+    const title = msg.sender?.display_name || "iChat 2027";
+    const body = msg.text || (msg.image_url ? "📷 Фотография" : "Новое сообщение");
+    const n = new Notification(title, { body, tag: "ichat-" + msg.chat_id });
+    n.onclick = () => { window.focus(); openChat(msg.chat_id); n.close(); };
 }
 
 function showPushNotify(msg) {
