@@ -1,0 +1,9 @@
+{
+  "name": "iChat Messenger",
+  "short_name": "iChat",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f0f17",
+  "theme_color": "#2AABEE",
+  "orientation": "portrait-primary"
+}
