@@ -92,6 +92,7 @@
         </nav>
 
         <aside class="left-column">
+            <!-- ВКЛАДКА: ЧАТЫ -->
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
@@ -99,9 +100,7 @@
                         <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
                     </div>
                     <div class="top-actions">
-                        <button class="circle-action" id="push-btn" title="Уведомления и звук" onclick="requestPushAndSound()">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                        </button>
+                        <button class="circle-action" id="push-btn" title="Уведомления и звук" onclick="requestPushAndSound()">🔔</button>
                         <button class="circle-action" title="Создать группу" onclick="openGroupModal()">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                         </button>
@@ -114,6 +113,7 @@
                 <div id="chat-list" class="scroll-area"></div>
             </section>
 
+            <!-- ВКЛАДКА: КОНТАКТЫ -->
             <section id="view-contacts" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Контакты</h2>
@@ -128,34 +128,113 @@
                     <div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей</div>
                 </div>
             </section>
+
+            <!-- ВКЛАДКА: ОБНОВЛЕНИЯ -->
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Обновления <span class="gold-pill">v3.1</span></h2>
+                    <h2>Обновления <span class="gold-pill">v3.0</span></h2>
                 </header>
-                <div id="updates-list" class="scroll-area">
-                    <div class="update-card">
-                        <h4>iChat 2027 UI Glass</h4>
-                        <p>Праздничный стеклянный дизайн, живой снег, конструктор тем, голосовые сообщения и мгновенная синхронизация.</p>
+                <div class="scroll-area">
+                    <div id="update-admin-box" class="custom-card" style="display:none">
+                        <input id="upd-title" type="text" placeholder="Заголовок обновления">
+                        <textarea id="upd-text" rows="3" placeholder="Список изменений..."></textarea>
+                        <button type="button" class="btn-accent" onclick="publishUpdate()">Опубликовать</button>
+                    </div>
+                    <div id="updates-feed"></div>
+                </div>
+            </section>
+
+            <!-- ВКЛАДКА: ДИЗАЙН И ТЕМЫ -->
+            <section id="view-custom" class="tab-view" style="display:none">
+                <header class="top-bar">
+                    <h2>Дизайн</h2>
+                    <button type="button" class="btn-ghost" onclick="resetCustom()">Сбросить</button>
+                </header>
+                <div class="scroll-area">
+                    <div class="custom-card">
+                        <h4>Темы оформления</h4>
+                        <div class="theme-grid">
+                            <button type="button" class="theme-btn active" data-t="new-year" onclick="applySiteTheme('new-year')">Новогодняя 2027</button>
+                            <button type="button" class="theme-btn" data-t="dragon-glass" onclick="applySiteTheme('dragon-glass')">Dragon Glass</button>
+                            <button type="button" class="theme-btn" data-t="winter-fun" onclick="applySiteTheme('winter-fun')">Winter Fun</button>
+                            <button type="button" class="theme-btn" data-t="cyber-neon" onclick="applySiteTheme('cyber-neon')">Cyber Neon</button>
+                            <button type="button" class="theme-btn" data-t="midnight-gold" onclick="applySiteTheme('midnight-gold')">Midnight Gold</button>
+                        </div>
+                    </div>
+
+                    <div class="custom-card">
+                        <h4>Акцент и эффекты</h4>
+                        <div id="accent-swatches" class="swatches-row"></div>
+                        <div class="row-between">
+                            <span>Свой цвет акцента</span>
+                            <input type="color" id="color-picker" value="#38bdf8" oninput="applyAccent(this.value)">
+                        </div>
+                        <div class="row-between">
+                            <span>Снегопад на экране</span>
+                            <button type="button" id="snow-toggle-btn" class="btn-ghost" onclick="toggleSnow()">Включён</button>
+                        </div>
+                    </div>
+
+                    <div class="custom-card">
+                        <h4>Шрифт интерфейса</h4>
+                        <p id="font-status" class="hint">Шрифт: Системный</p>
+                        <div class="font-presets">
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('system')">Системный</button>
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('nunito')">Nunito</button>
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('mono')">JetBrains Mono</button>
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('serif')">Playfair</button>
+                        </div>
+                        <label class="btn-ghost file-btn">
+                            Загрузить свой шрифт (.ttf/.woff2)
+                            <input type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="uploadCustomFont(event)">
+                        </label>
+                    </div>
+
+                    <div class="custom-card">
+                        <h4>Фон переписки</h4>
+                        <div id="wall-presets" class="wall-grid"></div>
+                        <label class="btn-ghost file-btn">
+                            Свои обои чата
+                            <input type="file" accept="image/*" style="display:none" onchange="uploadWallpaper(event)">
+                        </label>
                     </div>
                 </div>
             </section>
 
-            <section id="view-custom" class="tab-view" style="display:none">
-                <header class="top-bar">
-                    <h2>Дизайн</h2>
-                </header>
-                <div id="custom-panel" class="scroll-area"></div>
-            </section>
-
+            <!-- ВКЛАДКА: ПРОФИЛЬ -->
             <section id="view-profile" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Профиль</h2>
+                    <button type="button" id="admin-open-btn" class="btn-ghost" style="display:none" onclick="openAdminModal()">Админка</button>
                 </header>
-                <div id="profile-panel" class="scroll-area"></div>
+                <div class="scroll-area">
+                    <div class="prof-hero">
+                        <label class="ava-lg-wrap" title="Сменить аватар">
+                            <div id="prof-ava" class="ava-lg">U</div>
+                            <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
+                        </label>
+                        <h3 id="prof-name-title">Пользователь</h3>
+                        <p id="prof-tag-sub" class="hint">@username • в сети</p>
+                    </div>
+
+                    <div class="custom-card">
+                        <label class="hint">Отображаемое имя</label>
+                        <input id="edit-display" type="text" placeholder="Имя">
+                        <label class="hint">Юзернейм</label>
+                        <input id="edit-username" type="text" placeholder="username">
+                        <label class="hint">О себе</label>
+                        <input id="edit-bio" type="text" placeholder="Статус или пара слов о себе">
+                        <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить профиль</button>
+                    </div>
+
+                    <div class="custom-card">
+                        <button type="button" class="btn-ghost" onclick="logoutUser()">Выйти из аккаунта</button>
+                        <button type="button" class="btn-danger" onclick="deleteAccount()">Удалить аккаунт</button>
+                    </div>
+                </div>
             </section>
         </aside>
-
-        <!-- ПРАВАЯ КОЛОНКА: ОКНО ЧАТА -->
+        <!-- ПРАВАЯ КОЛОНКА: ОКНО ПЕРЕПИСКИ -->
         <main id="chat-pane" class="chat-pane">
             <div id="empty-chat" class="empty-chat">
                 <div class="empty-badge">Выберите чат слева, чтобы начать общение</div>
@@ -166,20 +245,42 @@
                     <button type="button" class="back-btn" onclick="closeActiveChat()" aria-label="Назад">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
                     </button>
-                    <div id="chat-ava" class="ava-sm"></div>
-                    <div class="chat-meta">
+                    <div id="chat-ava" class="ava-sm" onclick="openChatInfo()"></div>
+                    <div class="chat-meta" onclick="openChatInfo()">
                         <h3 id="chat-title">Чат</h3>
                         <span id="chat-sub" class="chat-sub">в сети</span>
                     </div>
+                    <button type="button" class="circle-action" id="chat-info-btn" title="Инфо о чате" onclick="openChatInfo()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    </button>
                 </header>
 
                 <div id="msg-list" class="msg-list"></div>
 
-                <form id="msg-form" class="composer" onsubmit="sendMessage(event)">
-                    <input id="msg-input" type="text" placeholder="Написать сообщение..." autocomplete="off">
-                    <button type="button" id="voice-btn" class="circle-action" title="Голосовое сообщение" onclick="toggleVoiceRecord()">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                    </button>
+                <div id="frozen-banner" class="frozen-banner" style="display:none">Ваш аккаунт заморожен администратором</div>
+
+                <div id="reply-bar" class="reply-bar" style="display:none">
+                    <div class="reply-info">
+                        <strong id="reply-author"></strong>
+                        <span id="reply-preview"></span>
+                    </div>
+                    <button type="button" class="btn-ghost" onclick="cancelReplyOrEdit()">✕</button>
+                </div>
+
+                <div id="attach-preview" class="attach-preview" style="display:none">
+                    <img id="attach-img" src="" alt="">
+                    <button type="button" class="btn-ghost" onclick="clearAttachment()">✕</button>
+                </div>
+
+                <div id="emoji-picker" class="emoji-picker" style="display:none"></div>
+
+                <form id="composer" class="composer" onsubmit="sendMessage(event)">
+                    <label class="circle-action" title="Прикрепить фото">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        <input type="file" accept="image/*" style="display:none" onchange="onSelectImage(event)">
+                    </label>
+                    <button type="button" class="circle-action" title="Эмодзи" onclick="toggleEmojiPicker()">☺</button>
+                    <input id="msg-input" type="text" placeholder="Сообщение..." autocomplete="off" oninput="onTypingInput()">
                     <button type="submit" id="send-btn" class="btn-send" aria-label="Отправить">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                     </button>
@@ -188,7 +289,7 @@
         </main>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО ГРУППЫ -->
+    <!-- МОДАЛЬНЫЕ ОКНА -->
     <div id="group-modal" class="modal-wrap" style="display:none">
         <div class="modal-card">
             <div class="modal-head">
@@ -196,12 +297,30 @@
                 <button type="button" class="btn-ghost" onclick="closeGroupModal()">✕</button>
             </div>
             <input id="group-name" type="text" placeholder="Название группы">
-            <input id="group-members" type="text" placeholder="Участники через запятую (@user1, @user2)">
+            <input id="group-members" type="text" placeholder="Участники (@user1, @user2)">
             <button type="button" class="btn-accent" onclick="createGroup()">Создать группу</button>
         </div>
     </div>
 
-    <div id="toast-box" class="toast-box"></div>
+    <div id="chat-info-modal" class="modal-wrap" style="display:none">
+        <div class="modal-card">
+            <div class="modal-head">
+                <h3 id="info-modal-title">Информация</h3>
+                <button type="button" class="btn-ghost" onclick="closeChatInfo()">✕</button>
+            </div>
+            <div id="info-modal-body"></div>
+        </div>
+    </div>
+
+    <div id="admin-modal" class="modal-wrap" style="display:none">
+        <div class="modal-card modal-lg">
+            <div class="modal-head">
+                <h3>Панель администратора</h3>
+                <button type="button" class="btn-ghost" onclick="closeAdminModal()">✕</button>
+            </div>
+            <div id="admin-modal-body"></div>
+        </div>
+    </div>
 
     <script src="/static/app.js?v=3.1"></script>
 </body>
