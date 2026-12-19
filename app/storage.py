@@ -1,4 +1,4 @@
-"""Хранение картинок: внешний медиа-сервер iChat, S3 или локальная папка."""
+"""Хранение картинок и голосовых сообщений: внешний медиа-сервер iChat, S3 или диск."""
 import asyncio
 import io
 import logging
@@ -28,17 +28,31 @@ MEDIA_KEY = os.environ.get("MEDIA_SERVER_KEY", "").strip()
 USE_MEDIA = bool(MEDIA_URL and MEDIA_KEY)
 
 BASE_URL = settings.s3_public_url.rstrip("/") if settings.use_s3 else "/uploads"
-_OWN_URL = re.compile(rf"^{re.escape(BASE_URL)}/(images|avatars)/[0-9a-f]{{24}}\.(png|jpg|gif|webp)$")
+_OWN_URL = re.compile(rf"^{re.escape(BASE_URL)}/(images|avatars|voices)/[0-9a-f]{{24}}\.(png|jpg|gif|webp|webm|ogg|mp3|m4a|wav)$")
 _MEDIA_URL_RE = re.compile(r"^/api/media/([0-9a-f]{32})$")
 
 _client = None
 
 
 def is_own_url(url: str) -> bool:
-    """Принимаем в сообщениях только картинки, которые лежат в нашем хранилище."""
+    """Принимаем в сообщениях только файлы из нашего хранилища."""
     if not url:
         return True
     return bool(_MEDIA_URL_RE.fullmatch(url)) or bool(_OWN_URL.fullmatch(url))
+
+
+def _inspect_audio(data: bytes) -> tuple[str, str]:
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
+        return ".webm", "audio/webm"
+    if data.startswith(b"OggS"):
+        return ".ogg", "audio/ogg"
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        return ".wav", "audio/wav"
+    if data.startswith(b"ID3") or (len(data) > 2 and data[0] == 0xFF and (data[1] & 0xE0) == 0xE0):
+        return ".mp3", "audio/mpeg"
+    if len(data) > 12 and data[4:8] == b"ftyp":
+        return ".m4a", "audio/mp4"
+    raise HTTPException(400, "Неподдерживаемый формат голосового сообщения")
 
 
 def _inspect(data: bytes) -> tuple[str, str]:
@@ -54,8 +68,6 @@ def _inspect(data: bytes) -> tuple[str, str]:
     if width * height > MAX_PIXELS:
         raise HTTPException(400, "Слишком большое разрешение картинки")
     return FORMATS[fmt]
-
-
 def _s3():
     global _client
     if _client is None:
@@ -93,13 +105,17 @@ def _remove(key: str) -> None:
 
 
 async def save_upload(file: UploadFile, kind: str) -> str:
-    """kind: 'images' или 'avatars'. Возвращает публичный URL."""
+    """kind: 'images', 'avatars' или 'voices'. Возвращает публичный URL."""
     data = await file.read(settings.max_upload_bytes + 1)
     if not data:
         raise HTTPException(400, "Пустой файл")
     if len(data) > settings.max_upload_bytes:
         raise HTTPException(413, f"Максимум {settings.max_upload_bytes // (1024 * 1024)} МБ")
-    ext, content_type = await asyncio.to_thread(_inspect, data)
+
+    if kind == "voices":
+        ext, content_type = _inspect_audio(data)
+    else:
+        ext, content_type = await asyncio.to_thread(_inspect, data)
 
     # 1. Отправка на внешний медиа-сервер ichat-media
     if USE_MEDIA:
