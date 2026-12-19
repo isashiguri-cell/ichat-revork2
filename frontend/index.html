@@ -1,22 +1,28 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="new-year">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#0f0f17">
+    <meta name="theme-color" content="#0b101d">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>iChat</title>
+    <title>iChat 2027 🎄</title>
     <link rel="manifest" href="/static/manifest.json">
-    <link rel="stylesheet" href="/static/style.css?v=6">
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com" rel="stylesheet">
+    <link rel="stylesheet" href="/static/style.css?v=2027">
 </head>
 <body>
+    <canvas id="snow-canvas" class="snow-canvas"></canvas>
+
     <!-- ЭКРАН ВХОДА / РЕГИСТРАЦИИ -->
     <div id="auth-screen" class="auth-wrap">
         <div class="auth-card">
+            <div class="ny-badge">🎄 С НОВЫМ 2027 ГОДОМ!</div>
             <div class="tg-logo">iC</div>
-            <h1>iChat</h1>
-            <p class="auth-sub">Мессенджер нового поколения</p>
+            <h1>iChat <span class="gold-text">2027</span></h1>
+            <p class="auth-sub">Праздничный релиз мессенджера</p>
 
             <div class="seg-tabs">
                 <button id="tab-login" class="active" onclick="switchAuthTab('login')">Вход</button>
@@ -39,39 +45,65 @@
                 </div>
 
                 <div id="auth-error" class="err-msg"></div>
-                <button type="submit" id="auth-btn" class="btn-accent">Войти</button>
+                <button type="submit" id="auth-btn" class="btn-accent">Войти в iChat</button>
             </form>
 
-            <!-- Опциональный вход через Telegram -->
             <div class="tg-auth-divider"><span>или по желанию</span></div>
             <button type="button" class="btn-tg-login" onclick="loginWithTelegram()">
                 <span>✈️</span> Войти через Telegram
             </button>
 
             <p class="thanks-note">
-                Спасибо <a href="https://riddy.pages.dev" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения
+                Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения
             </p>
         </div>
     </div>
 
-    <!-- ГЛАВНОЕ ПРИЛОЖЕНИЕ -->
+    <!-- ГЛАВНОЕ ОКНО ПРИЛОЖЕНИЯ -->
     <div id="app-screen" class="tg-shell" style="display:none">
+        <!-- НАВИГАЦИЯ: СЛЕВА НА ПК / СНИЗУ ПО ЦЕНТРУ НА ТЕЛЕФОНЕ -->
+        <nav class="nav-rail">
+            <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
+                <div class="dock-circle">💬<span id="dock-badge" class="dock-badge" style="display:none">0</span></div>
+                <span>Чаты</span>
+            </button>
+            <button class="dock-item" data-tab="contacts" onclick="switchDock('contacts')">
+                <div class="dock-circle">👥</div>
+                <span>Люди</span>
+            </button>
+            <button class="dock-item" data-tab="updates" onclick="switchDock('updates')">
+                <div class="dock-circle">📢</div>
+                <span>Обновы</span>
+            </button>
+            <button class="dock-item" data-tab="custom" onclick="switchDock('custom')">
+                <div class="dock-circle">🎨</div>
+                <span>Дизайн</span>
+            </button>
+            <button class="dock-item" data-tab="profile" onclick="switchDock('profile')">
+                <div class="dock-circle" id="dock-ava-circle">👤</div>
+                <span>Профиль</span>
+            </button>
+        </nav>
+
         <aside class="left-column">
             <!-- ВКЛАДКА 1: ЧАТЫ -->
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
-                        <h2>Чаты</h2>
-                        <span id="ws-pill" class="ws-pill"></span>
+                        <h2>🎄 iChat <span class="gold-pill">2027</span></h2>
+                        <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
                     </div>
-                    <button class="circle-action" title="Создать группу" onclick="openGroupModal()">✏️</button>
+                    <div class="top-actions">
+                        <button class="circle-action" id="push-btn" title="Уведомления и звук" onclick="requestPushAndSound()">🔔</button>
+                        <button class="circle-action" title="Создать группу" onclick="openGroupModal()">✏️</button>
+                    </div>
                 </header>
+                <div id="ny-countdown" class="ny-countdown">✨ До Нового 2027 года...</div>
                 <div class="search-wrap">
                     <input id="search-input" type="text" placeholder="🔍 Поиск чатов и @людей..." oninput="onSearch()">
                 </div>
                 <div id="chat-list" class="scroll-area"></div>
             </section>
-
             <!-- ВКЛАДКА 2: КОНТАКТЫ -->
             <section id="view-contacts" class="tab-view" style="display:none">
                 <header class="top-bar">
@@ -82,27 +114,28 @@
                     <input id="people-search" type="text" placeholder="🔍 Найти по @username..." oninput="searchPeopleTab()">
                 </div>
                 <div id="people-list" class="scroll-area">
-                    <div class="empty-hint">Введите @юзернейм сверху</div>
+                    <div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей</div>
                 </div>
             </section>
 
-            <!-- ВКЛАДКА 3: СПИСОК ОБНОВЛЕНИЙ (5-Я КРУГЛАЯ КНОПКА) -->
+            <!-- ВКЛАДКА 3: СПИСОК ОБНОВЛЕНИЙ -->
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Обновления</h2>
-                    <span class="ver-pill">v2.0</span>
+                    <span class="gold-pill">v3.0 • 2027</span>
                 </header>
                 <div class="scroll-area custom-pad">
                     <div id="update-admin-box" class="card-block" style="display:none">
                         <div class="card-label">✍️ Опубликовать обновление (только @ichat)</div>
-                        <input id="upd-title" type="text" placeholder="Версия / Заголовок (напр. v2.1 — Новый дизайн)" style="margin-bottom:8px">
-                        <textarea id="upd-text" rows="3" placeholder="Что нового в этом обновлении?"></textarea>
+                        <input id="upd-title" type="text" placeholder="Заголовок (напр. v3.1 — Новые стикеры)" style="margin-bottom:8px">
+                        <textarea id="upd-text" rows="3" placeholder="Опишите изменения..."></textarea>
                         <button class="btn-accent" style="margin-top:8px" onclick="publishUpdate()">Опубликовать</button>
                     </div>
                     <div id="updates-feed"></div>
                 </div>
             </section>
-            <!-- ВКЛАДКА 4: КАСТОМИЗАЦИЯ -->
+
+            <!-- ВКЛАДКА 4: ДИЗАЙН (5 ТЕМ, 4 ШРИФТА, СНЕГ И ОБОИ) -->
             <section id="view-custom" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Дизайн</h2>
@@ -110,31 +143,46 @@
                 </header>
                 <div class="scroll-area custom-pad">
                     <div class="card-block">
-                        <div class="card-label">🎨 Цвет интерфейса</div>
+                        <div class="card-label">✨ Тема оформления сайта</div>
+                        <div class="theme-grid">
+                            <button type="button" class="theme-btn" data-t="new-year" onclick="applySiteTheme('new-year')">🎄 New Year 2027</button>
+                            <button type="button" class="theme-btn" data-t="dragon-glass" onclick="applySiteTheme('dragon-glass')">🐉 Dragon Glass</button>
+                            <button type="button" class="theme-btn" data-t="winter-fun" onclick="applySiteTheme('winter-fun')">⛄ Winter Fun</button>
+                            <button type="button" class="theme-btn" data-t="cyber-neon" onclick="applySiteTheme('cyber-neon')">🌌 Cyber Neon</button>
+                            <button type="button" class="theme-btn" data-t="midnight-gold" onclick="applySiteTheme('midnight-gold')">👑 Midnight Gold</button>
+                        </div>
+                        <div class="row-btns" style="margin-top:10px; justify-content:space-between">
+                            <span style="font-size:13px; color:var(--subtext)">❄️ Новогодний снегопад:</span>
+                            <button type="button" id="snow-toggle-btn" class="btn-ghost" onclick="toggleSnow()">Включён</button>
+                        </div>
+                    </div>
+
+                    <div class="card-block">
+                        <div class="card-label">🎨 Свой акцентный цвет</div>
                         <div id="accent-swatches" class="swatches-row"></div>
                         <div class="custom-color-row">
                             <span>Свой оттенок:</span>
-                            <input type="color" id="color-picker" value="#2AABEE" oninput="applyAccent(this.value)">
+                            <input type="color" id="color-picker" value="#38bdf8" oninput="applyAccent(this.value)">
                         </div>
                     </div>
 
                     <div class="card-block">
-                        <div class="card-label">🔤 Свой шрифт (.ttf, .otf, .woff2)</div>
+                        <div class="card-label">🔤 Шрифт интерфейса</div>
+                        <div class="theme-grid" style="margin-bottom:8px">
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('system')">Системный</button>
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('nunito')">Округлый</button>
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('mono')">JetBrains Mono</button>
+                            <button type="button" class="btn-ghost" onclick="applyPresetFont('serif')">Элегантный</button>
+                        </div>
                         <div class="row-btns">
-                            <button class="btn-accent small" onclick="document.getElementById('font-inp').click()">📂 Загрузить</button>
-                            <button class="btn-ghost" onclick="resetFont()">Сброс</button>
+                            <button class="btn-accent small" onclick="document.getElementById('font-inp').click()">📂 Свой файл шрифта</button>
                             <input id="font-inp" type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="uploadCustomFont(event)">
                         </div>
                         <div id="font-status" class="status-note">Шрифт: Системный</div>
-                        <div class="seg-tabs" style="margin-top:10px">
-                            <button onclick="applyFontSize('13px')">Мелкий</button>
-                            <button onclick="applyFontSize('15px')">Обычный</button>
-                            <button onclick="applyFontSize('18px')">Крупный</button>
-                        </div>
                     </div>
 
                     <div class="card-block">
-                        <div class="card-label">🖼️ Фон чата</div>
+                        <div class="card-label">🖼️ Фон переписки</div>
                         <div id="wall-presets" class="wall-grid"></div>
                         <div class="row-btns" style="margin-top:10px">
                             <button class="btn-accent small" onclick="document.getElementById('wall-inp').click()">📷 Своё фото</button>
@@ -144,31 +192,41 @@
                     </div>
                 </div>
             </section>
-
-            <!-- ВКЛАДКА 5: ПРОФИЛЬ -->
+            <!-- ВКЛАДКА 5: ПРОФИЛЬ В СТИЛЕ TELEGRAM -->
             <section id="view-profile" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Профиль</h2>
+                    <h2>Настройки</h2>
                     <button id="admin-open-btn" class="btn-ghost" style="display:none" onclick="openAdminModal()">🛡️ Админка</button>
                 </header>
                 <div class="scroll-area custom-pad">
-                    <div class="profile-hero">
+                    <div class="tg-profile-card">
+                        <div class="tg-cover"></div>
                         <div class="hero-ava-wrap" onclick="document.getElementById('ava-inp').click()">
                             <div id="prof-ava" class="ava big">U</div>
                             <span class="ava-cam">📷</span>
                         </div>
                         <input id="ava-inp" type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
                         <div id="prof-name-title" class="hero-name">User</div>
-                        <div id="prof-tag-sub" class="hero-tag">@user</div>
+                        <div id="prof-tag-sub" class="hero-tag">@user • в сети</div>
                     </div>
 
-                    <div class="card-block">
-                        <input id="edit-display" type="text" placeholder="Имя" style="margin-bottom:8px">
-                        <input id="edit-username" type="text" placeholder="Юзернейм" style="margin-bottom:10px">
-                        <button class="btn-accent" onclick="saveProfile()">Сохранить</button>
+                    <div class="card-block tg-settings-group">
+                        <div class="tg-field">
+                            <label>Имя</label>
+                            <input id="edit-display" type="text" placeholder="Ваше имя">
+                        </div>
+                        <div class="tg-field">
+                            <label>Имя пользователя</label>
+                            <input id="edit-username" type="text" placeholder="username">
+                        </div>
+                        <div class="tg-field">
+                            <label>О себе (Bio)</label>
+                            <input id="edit-bio" type="text" maxlength="120" placeholder="Несколько слов о себе...">
+                        </div>
+                        <button class="btn-accent" style="margin-top:10px" onclick="saveProfile()">Сохранить изменения</button>
                     </div>
 
-                    <button class="btn-danger-full" onclick="logout()">Выйти</button>
+                    <button class="btn-danger-full" onclick="logout()">Выйти из аккаунта</button>
                 </div>
             </section>
         </aside>
@@ -176,7 +234,7 @@
         <!-- ПРАВАЯ ПАНЕЛЬ: ОКНО ПЕРЕПИСКИ -->
         <main class="chat-stage" id="chat-stage">
             <div id="empty-pane" class="stage-empty">
-                <div class="empty-pill">Выберите чат слева, чтобы начать общение</div>
+                <div class="empty-pill">🎄 Выберите чат слева или найдите друзей во вкладке «Люди»</div>
             </div>
 
             <div id="conv-pane" class="conv-wrap" style="display:none">
@@ -186,13 +244,13 @@
                         <div id="chat-ava" class="ava">#</div>
                         <div>
                             <div id="chat-title" class="head-title">Чат</div>
-                            <div id="chat-sub" class="head-sub">статус</div>
+                            <div id="chat-sub" class="head-sub">участники</div>
                         </div>
                     </div>
                 </header>
 
                 <div id="global-pin" class="global-pin" style="display:none">
-                    <span>📌 Спасибо <a href="https://riddy.pages.dev" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения</span>
+                    <span>📌 Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения</span>
                 </div>
 
                 <div id="msg-scroll" class="msg-scroll">
@@ -225,30 +283,6 @@
                 </div>
             </div>
         </main>
-
-        <!-- ЦЕНТРИРОВАННАЯ НИЖНЯЯ ПАНЕЛЬ ИЗ 5 КРУГЛЫХ КНОПОК -->
-        <nav class="bottom-dock-center">
-            <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
-                <div class="dock-circle">💬<span id="dock-badge" class="dock-badge" style="display:none">0</span></div>
-                <span>Чаты</span>
-            </button>
-            <button class="dock-item" data-tab="contacts" onclick="switchDock('contacts')">
-                <div class="dock-circle">👥</div>
-                <span>Контакты</span>
-            </button>
-            <button class="dock-item" data-tab="updates" onclick="switchDock('updates')">
-                <div class="dock-circle">📢</div>
-                <span>Обновы</span>
-            </button>
-            <button class="dock-item" data-tab="custom" onclick="switchDock('custom')">
-                <div class="dock-circle">🎨</div>
-                <span>Дизайн</span>
-            </button>
-            <button class="dock-item" data-tab="profile" onclick="switchDock('profile')">
-                <div class="dock-circle" id="dock-ava-circle">👤</div>
-                <span>Профиль</span>
-            </button>
-        </nav>
     </div>
 
     <!-- МОДАЛЬНОЕ ОКНО -->
@@ -267,6 +301,6 @@
         <img id="lightbox-img" src="" alt="">
     </div>
 
-    <script src="/static/app.js?v=5"></script>
+    <script src="/static/app.js?v=2027"></script>
 </body>
 </html>
