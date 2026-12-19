@@ -1,7 +1,7 @@
 const CACHE_PREFIX = "ichat_v3_";
 let authMode = "login", captchaId = "", checkTimer = null, searchTimer = null, peopleTimer = null;
 let me = null, chats = [], activeChatId = null, messages = [], hasMore = false, peerLastReadId = 0;
-let onlineSet = new Set(), typingMap = new Map(); // chat_id -> Map(user_id -> { name, timer })
+let onlineSet = new Set(), typingMap = new Map();
 let replyTo = null, editMsg = null, attachFile = null, ws = null, lastTypingSent = 0;
 let adminTab = "users", adminQuery = "", admSearchTimer = null;
 let snowEnabled = localStorage.getItem(CACHE_PREFIX + "snow") !== "off";
@@ -28,11 +28,12 @@ const DEFAULT_UPDATES = [
         id: 2027,
         title: "v3.0 — Новогодний релиз iChat 2027 🎄",
         date: "19.12.2026",
-        text: "• Новогодний дизайн 2027 + 5 тем (Dragon Glass, Winter Fun и др.)\n• Двойные галочки прочтения (✓ → ✓✓) в реальном времени\n• Счётчик участников и онлайн в группах + «Имя печатает...»\n• 4 встроенных шрифта + загрузка своего файла шрифта\n• Push-уведомления, вставка фото через Ctrl+V и умный кэш v3"
+        text: "• Новогодний дизайн 2027 + 5 тем (Dragon Glass, Winter Fun и др.)\n• Двойные галочки прочтения (✓ → ✓✓) в реальном времени\n• Счётчик участников и онлайн в группах + «Имя печатает...»\n• 4 встроенных шрифта + загрузка своего файла шрифта\n• Умный ленивый кэш открытых чатов и Push-уведомления"
     }
 ];
 
 const CacheStore = {
+    MAX_CACHED_CHATS: 15,
     get(key, fallback = null) {
         try {
             const raw = localStorage.getItem(CACHE_PREFIX + key);
@@ -42,18 +43,37 @@ const CacheStore = {
     set(key, val) {
         try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(val)); } catch {}
     },
+    saveChatMsgs(chatId, incomingMsgs) {
+        if (!chatId || !Array.isArray(incomingMsgs) || incomingMsgs.length === 0) return;
+        const key = "msgs_" + chatId;
+        const existing = this.get(key, []);
+        const map = new Map();
+        existing.forEach(m => { if (m && m.id && !m._pending) map.set(m.id, m); });
+        incomingMsgs.forEach(m => { if (m && m.id && !m._pending) map.set(m.id, m); });
+
+        const merged = Array.from(map.values())
+            .sort((a, b) => Number(a.id) - Number(b.id))
+            .slice(-100);
+
+        let recent = this.get("recent_chats", []).filter(id => id !== chatId);
+        recent.unshift(chatId);
+        if (recent.length > this.MAX_CACHED_CHATS) {
+            recent.slice(this.MAX_CACHED_CHATS).forEach(oldId => localStorage.removeItem(CACHE_PREFIX + "msgs_" + oldId));
+            recent = recent.slice(0, this.MAX_CACHED_CHATS);
+        }
+        this.set("recent_chats", recent);
+        this.set(key, merged);
+    },
     clearSession() {
         try {
             Object.keys(localStorage)
-                .filter(k => k.startsWith(CACHE_PREFIX + "me") || k.startsWith(CACHE_PREFIX + "chats") || k.startsWith(CACHE_PREFIX + "msgs_"))
+                .filter(k => k.startsWith(CACHE_PREFIX + "me") || k.startsWith(CACHE_PREFIX + "msgs_") || k === CACHE_PREFIX + "recent_chats")
                 .forEach(k => localStorage.removeItem(k));
         } catch {}
     }
 };
-
 window.addEventListener("DOMContentLoaded", async () => {
-    // Очистка старых версий кэша, чтобы не было конфликтов
-    Object.keys(localStorage).filter(k => k.startsWith("ichat_c_")).forEach(k => localStorage.removeItem(k));
+    Object.keys(localStorage).filter(k => k.startsWith("ichat_c_") || k === CACHE_PREFIX + "chats").forEach(k => localStorage.removeItem(k));
 
     restoreCustomization();
     initCustomStudio();
@@ -61,7 +81,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     initSnowfall();
     updateCountdown();
     setInterval(updateCountdown, 60000);
-
     document.addEventListener("paste", handlePasteImage);
 
     if ("serviceWorker" in navigator) {
@@ -71,7 +90,6 @@ window.addEventListener("DOMContentLoaded", async () => {
     const cachedMe = CacheStore.get("me");
     if (cachedMe) {
         me = cachedMe;
-        chats = CacheStore.get("chats", []);
         startApp(true);
     }
 
@@ -107,17 +125,13 @@ async function api(method, url, body = null, isForm = false) {
 function updateCountdown() {
     const el = document.getElementById("ny-countdown");
     if (!el) return;
-    const now = new Date();
-    const ny = new Date(2027, 0, 1, 0, 0, 0);
-    const diff = ny - now;
-    if (diff <= 0) {
-        el.textContent = "🎉 С Новым 2027 Годом! Ура!";
-        return;
-    }
+    const diff = new Date(2027, 0, 1, 0, 0, 0) - new Date();
+    if (diff <= 0) { el.textContent = "🎉 С Новым 2027 Годом! Ура!"; return; }
     const days = Math.floor(diff / 86400000);
     const hours = Math.floor((diff % 86400000) / 3600000);
     el.textContent = `🎄 До Нового 2027 года: ${days} дн. ${hours} ч.`;
 }
+
 function initSnowfall() {
     const canvas = document.getElementById("snow-canvas");
     if (!canvas) return;
@@ -127,11 +141,8 @@ function initSnowfall() {
     window.addEventListener("resize", () => { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; });
 
     const flakes = Array.from({ length: 42 }, () => ({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: Math.random() * 2.4 + 1,
-        s: Math.random() * 0.7 + 0.35,
-        d: Math.random() * 1.5
+        x: Math.random() * w, y: Math.random() * h,
+        r: Math.random() * 2.4 + 1, s: Math.random() * 0.7 + 0.35, d: Math.random() * 1.5
     }));
 
     function draw() {
@@ -152,7 +163,6 @@ function initSnowfall() {
     }
     draw();
 }
-
 function toggleSnow() {
     snowEnabled = !snowEnabled;
     localStorage.setItem(CACHE_PREFIX + "snow", snowEnabled ? "on" : "off");
@@ -167,31 +177,18 @@ function applySiteTheme(themeName, resetOverrides = true) {
         localStorage.removeItem(CACHE_PREFIX + "wall");
         document.documentElement.style.removeProperty("--chat-wall");
     }
-
     document.documentElement.setAttribute("data-theme", themeName);
     localStorage.setItem(CACHE_PREFIX + "theme", themeName);
+    document.querySelectorAll(".theme-btn").forEach(b => b.classList.toggle("active", b.dataset.t === themeName));
 
-    document.querySelectorAll(".theme-btn").forEach(b => {
-        b.classList.toggle("active", b.dataset.t === themeName);
-    });
-
-    const themeColors = {
-        "new-year": "#0b101d",
-        "dragon-glass": "#07110e",
-        "winter-fun": "#10192b",
-        "cyber-neon": "#0c0818",
-        "midnight-gold": "#0d0c0a"
-    };
+    const themeColors = { "new-year": "#0b101d", "dragon-glass": "#07110e", "winter-fun": "#10192b", "cyber-neon": "#0c0818", "midnight-gold": "#0d0c0a" };
     const meta = document.getElementById("meta-theme-color");
     if (meta) meta.setAttribute("content", themeColors[themeName] || "#0b101d");
-
     if (typeof initCustomStudio === "function") initCustomStudio();
 }
 
 function restoreCustomization() {
-    const theme = localStorage.getItem(CACHE_PREFIX + "theme") || "new-year";
-    applySiteTheme(theme, false);
-
+    applySiteTheme(localStorage.getItem(CACHE_PREFIX + "theme") || "new-year", false);
     const snowBtn = document.getElementById("snow-toggle-btn");
     if (snowBtn) snowBtn.textContent = snowEnabled ? "Включён" : "Выключен";
 
@@ -201,7 +198,6 @@ function restoreCustomization() {
         const picker = document.getElementById("color-picker");
         if (picker) picker.value = acc;
     }
-
     const wall = localStorage.getItem(CACHE_PREFIX + "wall");
     if (wall) document.documentElement.style.setProperty("--chat-wall", wall);
 
@@ -246,11 +242,9 @@ function applyPresetFont(key) {
     localStorage.setItem(CACHE_PREFIX + "font_preset", key);
     document.documentElement.style.setProperty("--font-main", f.css);
     document.body.style.fontFamily = f.css;
-
     const st = document.getElementById("font-status");
     if (st) st.textContent = "Шрифт: " + f.label;
 }
-
 function injectFontFace(dataUrl, fileName) {
     let styleEl = document.getElementById("custom-user-font");
     if (!styleEl) {
@@ -271,10 +265,7 @@ function uploadCustomFont(e) {
     if (f.size > 3 * 1024 * 1024) { alert("Максимум 3 МБ"); return; }
     const reader = new FileReader();
     reader.onload = () => {
-        try {
-            localStorage.setItem(CACHE_PREFIX + "font_data", reader.result);
-            localStorage.setItem(CACHE_PREFIX + "font_name", f.name);
-        } catch {}
+        try { localStorage.setItem(CACHE_PREFIX + "font_data", reader.result); localStorage.setItem(CACHE_PREFIX + "font_name", f.name); } catch {}
         injectFontFace(reader.result, f.name);
     };
     reader.readAsDataURL(f);
@@ -344,29 +335,11 @@ function showPushNotify(msg) {
     const n = new Notification(title, { body, tag: "ichat-" + msg.chat_id });
     n.onclick = () => { window.focus(); openChat(msg.chat_id); n.close(); };
 }
-
-function showPushNotify(msg) {
-    playBellSound();
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
-    if (document.visibilityState === "visible" && msg.chat_id === activeChatId) return;
-    const title = msg.sender?.display_name || "iChat 2027";
-    const body = msg.text || (msg.image_url ? "📷 Фотография" : "Новое сообщение");
-    const n = new Notification(title, { body, tag: "ichat-" + msg.chat_id });
-    n.onclick = () => { window.focus(); openChat(msg.chat_id); n.close(); };
-}
 function switchDock(tabName) {
-    document.querySelectorAll(".tab-view").forEach(el => {
-        el.style.display = "none";
-        el.classList.remove("active");
-    });
+    document.querySelectorAll(".tab-view").forEach(el => { el.style.display = "none"; el.classList.remove("active"); });
     const target = document.getElementById("view-" + tabName);
-    if (target) {
-        target.style.display = "flex";
-        target.classList.add("active");
-    }
-    document.querySelectorAll(".dock-item").forEach(btn => {
-        btn.classList.toggle("active", btn.dataset.tab === tabName);
-    });
+    if (target) { target.style.display = "flex"; target.classList.add("active"); }
+    document.querySelectorAll(".dock-item").forEach(btn => btn.classList.toggle("active", btn.dataset.tab === tabName));
     if (tabName === "contacts") searchPeopleTab();
     if (tabName === "updates") renderUpdates();
 }
@@ -431,8 +404,7 @@ async function submitAuth(e) {
             me = await api("POST", "/api/auth/register", {
                 username, password,
                 display_name: document.getElementById("f-display").value.trim(),
-                captcha_id: captchaId,
-                captcha_answer: document.getElementById("f-captcha").value.trim(),
+                captcha_id: captchaId, captcha_answer: document.getElementById("f-captcha").value.trim(),
                 website_trap: document.getElementById("f-trap").value
             });
         } else {
@@ -446,7 +418,6 @@ async function submitAuth(e) {
         if (authMode === "register") loadCaptcha();
     }
 }
-
 async function startApp(fromCache = false) {
     document.getElementById("auth-screen").style.display = "none";
     document.getElementById("app-screen").style.display = "flex";
@@ -454,8 +425,7 @@ async function startApp(fromCache = false) {
     if (pushBtn) pushBtn.textContent = soundEnabled ? "🔔" : "🔕";
     paintMe();
     renderUpdates();
-    if (fromCache && chats.length) renderChatList();
-    else await loadChats();
+    if (!fromCache) await loadChats();
     connectWS();
 }
 
@@ -532,7 +502,6 @@ function deleteUpdate(id) {
 }
 async function loadChats() {
     chats = await api("GET", "/api/chats");
-    CacheStore.set("chats", chats);
     renderChatList();
     if (activeChatId) renderHeader();
     const totalUnread = chats.reduce((s, c) => s + (c.unread || 0), 0);
@@ -541,10 +510,7 @@ async function loadChats() {
     badge.textContent = totalUnread > 99 ? "99+" : totalUnread;
 }
 
-function onSearch() {
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(renderChatList, 250);
-}
+function onSearch() { clearTimeout(searchTimer); searchTimer = setTimeout(renderChatList, 250); }
 
 async function renderChatList() {
     const list = document.getElementById("chat-list");
@@ -629,18 +595,21 @@ async function openChat(chatId) {
     document.getElementById("app-screen").classList.add("in-chat");
     document.getElementById("empty-pane").style.display = "none";
     document.getElementById("conv-pane").style.display = "flex";
-    cancelCtx();
-    clearAttach();
+    cancelCtx(); clearAttach();
 
     const chatObj = chats.find(c => c.id === chatId);
     peerLastReadId = chatObj?.peer_last_read_id || 0;
     renderHeader();
     renderChatList();
 
+    // Показываем из кэша только если этот чат уже ранее загружался
     const cachedMsgs = CacheStore.get("msgs_" + chatId);
-    if (cachedMsgs) {
+    if (cachedMsgs && cachedMsgs.length > 0) {
         messages = cachedMsgs;
         renderMessages(true);
+    } else {
+        messages = [];
+        renderMessages(false);
     }
 
     const data = await api("GET", `/api/chats/${chatId}/messages`);
@@ -648,16 +617,17 @@ async function openChat(chatId) {
     hasMore = Boolean(data.has_more);
     peerLastReadId = Math.max(peerLastReadId, data.peer_last_read_id || 0);
 
-    const isSame = cachedMsgs && JSON.stringify(cachedMsgs) === JSON.stringify(fresh.slice(-80));
+    const isSame = cachedMsgs && JSON.stringify(cachedMsgs) === JSON.stringify(fresh.slice(-100));
     messages = fresh;
-    CacheStore.set("msgs_" + chatId, messages.slice(-80));
+    if (fresh.length > 0) {
+        CacheStore.saveChatMsgs(chatId, fresh);
+    }
     if (!isSame) renderMessages(true);
 
     if (messages.length > 0) {
         const lastId = messages[messages.length - 1].id;
         if (chatObj && chatObj.unread > 0) {
             chatObj.unread = 0;
-            CacheStore.set("chats", chats);
             renderChatList();
         }
         api("POST", `/api/chats/${chatId}/read`, { message_id: lastId }).catch(() => {});
@@ -781,14 +751,11 @@ function renderMessages(scrollBottom = false) {
 
         if (own && !m.deleted) {
             const tick = document.createElement("span");
-            if (m._pending) {
-                tick.textContent = "⏳";
-            } else if (chat?.type !== "global" && typeof m.id === "number" && m.id <= peerLastReadId) {
+            if (m._pending) tick.textContent = "⏳";
+            else if (chat?.type !== "global" && typeof m.id === "number" && m.id <= peerLastReadId) {
                 tick.textContent = "✓✓";
                 tick.className = "tick-read";
-            } else {
-                tick.textContent = "✓";
-            }
+            } else tick.textContent = "✓";
             meta.appendChild(tick);
         }
 
@@ -839,20 +806,9 @@ function toggleEmojiPicker() {
     const pop = document.getElementById("emoji-pop");
     pop.style.display = pop.style.display === "none" ? "flex" : "none";
 }
-function insertEmoji(em) {
-    const inp = document.getElementById("msg-inp");
-    inp.value += em;
-    inp.focus();
-}
-function showCtx(text) {
-    document.getElementById("ctx-text").textContent = text;
-    document.getElementById("ctx-bar").style.display = "flex";
-    document.getElementById("msg-inp").focus();
-}
-function cancelCtx() {
-    replyTo = null; editMsg = null;
-    document.getElementById("ctx-bar").style.display = "none";
-}
+function insertEmoji(em) { const inp = document.getElementById("msg-inp"); inp.value += em; inp.focus(); }
+function showCtx(text) { document.getElementById("ctx-text").textContent = text; document.getElementById("ctx-bar").style.display = "flex"; document.getElementById("msg-inp").focus(); }
+function cancelCtx() { replyTo = null; editMsg = null; document.getElementById("ctx-bar").style.display = "none"; }
 
 function onFileSelect(e) {
     const f = e.target.files[0];
@@ -874,11 +830,7 @@ function handlePasteImage(e) {
         }
     }
 }
-function clearAttach() {
-    attachFile = null;
-    document.getElementById("file-inp").value = "";
-    document.getElementById("attach-bar").style.display = "none";
-}
+function clearAttach() { attachFile = null; document.getElementById("file-inp").value = ""; document.getElementById("attach-bar").style.display = "none"; }
 
 function sendTypingEvent() {
     if (ws?.readyState === WebSocket.OPEN && activeChatId && Date.now() - lastTypingSent > 2500) {
@@ -945,7 +897,7 @@ async function sendMessage(e) {
             else messages[idx] = realMsg;
         } else if (!messages.some(m => m.id === realMsg.id)) messages.push(realMsg);
 
-        CacheStore.set("msgs_" + targetChatId, messages.filter(m => !m._pending).slice(-80));
+        CacheStore.saveChatMsgs(targetChatId, [realMsg]);
         if (activeChatId === targetChatId) renderMessages(false);
         loadChats();
     } catch (err) {
@@ -996,6 +948,7 @@ function connectWS() {
             }
         } else if (ev.type === "message_new" && ev.message) {
             if (ev.message.sender?.id !== me.id) showPushNotify(ev.message);
+            // Кэшируем новое сообщение ТОЛЬКО если этот чат уже открыт или ранее загружался
             if (ev.message.chat_id === activeChatId) {
                 const pendingIdx = messages.findIndex(m => m._pending && m.text === ev.message.text);
                 if (pendingIdx !== -1) { messages[pendingIdx] = ev.message; renderMessages(false); }
@@ -1006,7 +959,9 @@ function connectWS() {
                         api("POST", `/api/chats/${activeChatId}/read`, { message_id: ev.message.id }).catch(() => {});
                     }
                 }
-                CacheStore.set("msgs_" + activeChatId, messages.filter(m => !m._pending).slice(-80));
+                CacheStore.saveChatMsgs(activeChatId, [ev.message]);
+            } else if (CacheStore.get("msgs_" + ev.message.chat_id)) {
+                CacheStore.saveChatMsgs(ev.message.chat_id, [ev.message]);
             }
             loadChats();
         } else if ((ev.type === "message_edited" || ev.type === "message_deleted") && (ev.chat_id === activeChatId || ev.message?.chat_id === activeChatId)) {
