@@ -1471,3 +1471,104 @@ renderChatList = async function() {
         }
     });
 };
+/* ==================== ОБНОВЛЕНИЕ v3.5: НАТИВНЫЙ МОБИЛЬНЫЙ ДВИЖОК ==================== */
+
+// 1. Точная подстройка высоты под экранную клавиатуру на телефонах (visualViewport)
+(function initMobileViewport() {
+    function syncViewportHeight() {
+        const vv = window.visualViewport;
+        const h = vv ? vv.height : window.innerHeight;
+        document.documentElement.style.setProperty("--vvh", `${h}px`);
+
+        if (vv && vv.offsetTop > 0) {
+            window.scrollTo(0, 0);
+        }
+        if (activeChatId) {
+            const sc = document.getElementById("msg-scroll");
+            if (sc && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 140) {
+                sc.scrollTop = sc.scrollHeight;
+            }
+        }
+    }
+
+    syncViewportHeight();
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncViewportHeight);
+        window.visualViewport.addEventListener("scroll", syncViewportHeight);
+    }
+    window.addEventListener("resize", syncViewportHeight);
+})();
+
+// 2. Свайп вправо для закрытия активного чата (как в нативном Telegram)
+(function initSwipeToBack() {
+    const stage = document.querySelector(".chat-stage");
+    if (!stage) return;
+
+    let startX = 0;
+    let startY = 0;
+    let deltaX = 0;
+    let isSwiping = false;
+
+    stage.addEventListener("touchstart", e => {
+        if (window.innerWidth > 760 || !activeChatId || e.touches.length !== 1) return;
+        const touch = e.touches[0];
+        // Начинаем жест, если палец коснулся в левой зоне экрана (до 60px от края)
+        if (touch.clientX <= 60) {
+            startX = touch.clientX;
+            startY = touch.clientY;
+            deltaX = 0;
+            isSwiping = true;
+            stage.style.transition = "none";
+        }
+    }, { passive: true });
+
+    stage.addEventListener("touchmove", e => {
+        if (!isSwiping) return;
+        const touch = e.touches[0];
+        const dx = touch.clientX - startX;
+        const dy = Math.abs(touch.clientY - startY);
+
+        // Если пользователь скроллит ленту вверх/вниз — отменяем свайп назад
+        if (dy > Math.abs(dx) && dx < 20) {
+            isSwiping = false;
+            stage.style.transition = "";
+            stage.style.transform = "";
+            return;
+        }
+
+        if (dx > 0) {
+            deltaX = dx;
+            stage.style.transform = `translateX(${dx}px)`;
+        }
+    }, { passive: true });
+
+    stage.addEventListener("touchend", () => {
+        if (!isSwiping) return;
+        isSwiping = false;
+        stage.style.transition = "transform 0.2s ease-out";
+
+        if (deltaX > 90) {
+            stage.style.transform = "translateX(100%)";
+            setTimeout(() => {
+                closeChat();
+                stage.style.transition = "";
+                stage.style.transform = "";
+            }, 190);
+        } else {
+            stage.style.transform = "";
+        }
+    });
+})();
+
+// 3. Автосжатие аватарок при загрузке с телефона
+const _origApiV35 = api;
+api = async function(method, url, body = null, isForm = false) {
+    if (url === "/api/me/avatar" && isForm && body instanceof FormData) {
+        const rawFile = body.get("file");
+        if (rawFile instanceof File && typeof compressImageFile === "function") {
+            const compressed = await compressImageFile(rawFile, 512, 0.86);
+            body.set("file", compressed, compressed.name);
+        }
+    }
+    return _origApiV35(method, url, body, isForm);
+};
