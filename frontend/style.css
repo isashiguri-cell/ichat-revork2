@@ -542,3 +542,232 @@ input:focus, textarea:focus { border-color: var(--accent); }
 .chat-item, .bubble, .dock-item, .theme-btn {
     transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
+/* ==================== ОБНОВЛЕНИЕ v3.5: ПОЛНАЯ МОБИЛЬНАЯ АДАПТАЦИЯ ==================== */
+@media (max-width: 760px) {
+    html, body {
+        height: 100dvh;
+        width: 100vw;
+        overflow: hidden;
+        overscroll-behavior-y: none;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .auth-wrap {
+        height: 100dvh;
+        padding: 16px env(safe-area-inset-right, 16px) env(safe-area-inset-bottom, 16px) env(safe-area-inset-left, 16px);
+        overflow-y: auto;
+    }
+    .auth-card {
+        padding: 22px 18px;
+        border-radius: 22px;
+    }
+    #auth-form input, .search-wrap input, .tg-field input, .composer-row input[type="text"] {
+        font-size: 16px !important; /* Защита от авто-зума на iPhone */
+    }
+
+    .tg-shell {
+        height: var(--vvh, 100dvh);
+        width: 100vw;
+        position: fixed;
+        inset: 0;
+    }
+
+    .left-column {
+        width: 100%;
+        height: 100%;
+        border-right: none;
+        background: var(--bg);
+    }
+
+    .chat-stage {
+        display: none;
+        width: 100%;
+        height: 100%;
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        transition: transform 0.2s ease-out;
+    }
+
+    /* Шапка и поиск как в нативном мессенджере */
+    .top-bar {
+        padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 8px;
+        min-height: 54px;
+    }
+    .top-bar h2 {
+        font-size: 22px;
+        letter-spacing: -0.4px;
+    }
+    .circle-action, .icon-btn {
+        width: 40px;
+        height: 40px;
+    }
+
+    .search-wrap {
+        padding: 0 14px 10px;
+    }
+    .search-wrap input {
+        border-radius: 14px;
+        padding: 10px 14px;
+        text-align: left;
+    }
+
+    /* Список чатов */
+    .scroll-area {
+        padding: 0 0 calc(78px + env(safe-area-inset-bottom, 0px));
+        -webkit-overflow-scrolling: touch;
+    }
+    .chat-item {
+        border-radius: 0;
+        padding: 12px 16px;
+        margin-bottom: 0;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        user-select: none;
+    }
+    .chat-item:active {
+        background: var(--surface-hover);
+    }
+    .ava {
+        width: 52px;
+        height: 52px;
+        font-size: 20px;
+    }
+    .chat-name {
+        font-size: 16px;
+    }
+    .chat-prev {
+        font-size: 14px;
+        margin-top: 3px;
+    }
+
+    /* Плавающая стеклянная нижняя панель навигации */
+    .nav-rail {
+        position: fixed;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        left: 12px;
+        right: 12px;
+        width: auto;
+        height: 62px;
+        flex-direction: row;
+        justify-content: space-around;
+        padding: 4px 6px;
+        gap: 2px;
+        border-radius: 24px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(14, 21, 38, 0.82);
+        backdrop-filter: blur(22px) saturate(170%);
+        -webkit-backdrop-filter: blur(22px) saturate(170%);
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        z-index: 40;
+    }
+    .dock-item {
+        font-size: 10px;
+        gap: 2px;
+        justify-content: center;
+        height: 100%;
+    }
+    .dock-circle {
+        width: 30px;
+        height: 30px;
+        background: transparent;
+        border: none;
+    }
+    .dock-item.active .dock-circle {
+        background: transparent;
+        color: var(--accent);
+        transform: translateY(-1px) scale(1.1);
+    }
+
+    /* Полноэкранный диалог */
+    .tg-shell.in-chat .left-column,
+    .tg-shell.in-chat .nav-rail {
+        display: none !important;
+    }
+    .tg-shell.in-chat .chat-stage {
+        display: flex !important;
+    }
+    .mobile-only {
+        display: grid !important;
+    }
+
+    .stage-header {
+        padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+        min-height: 56px;
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+    }
+    .stage-header .ava {
+        width: 40px;
+        height: 40px;
+        font-size: 16px;
+    }
+    .head-title {
+        font-size: 16px;
+    }
+
+    .msg-scroll {
+        padding: 12px 12px;
+        -webkit-overflow-scrolling: touch;
+    }
+    .msg-row {
+        max-width: 86%;
+    }
+    .bubble {
+        padding: 10px 14px;
+        border-radius: 18px;
+        font-size: 15.5px;
+    }
+    .b-img {
+        max-width: 240px;
+        max-height: 260px;
+    }
+    .msg-actions {
+        gap: 10px;
+        padding: 4px 2px;
+        font-size: 12px;
+    }
+    .msg-actions button {
+        padding: 4px 6px;
+    }
+
+    .composer-box {
+        padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+    }
+    .composer-row {
+        gap: 6px;
+    }
+    .composer-row input[type="text"] {
+        padding: 10px 14px;
+        min-height: 42px;
+    }
+    .send-circle {
+        width: 42px;
+        height: 42px;
+    }
+
+    /* Адаптация вкладок Дизайн и Профиль */
+    .custom-pad {
+        padding: 8px 14px calc(88px + env(safe-area-inset-bottom, 0px));
+    }
+    .theme-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    .wall-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+
+    /* Модальные окна снизу как нативная шторка */
+    .modal-bg {
+        padding: 0;
+        align-items: flex-end;
+    }
+    .modal-card {
+        max-width: 100% !important;
+        width: 100%;
+        border-radius: 24px 24px 0 0;
+        max-height: 88dvh;
+        padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    }
+}
