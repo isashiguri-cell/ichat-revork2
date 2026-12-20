@@ -6,20 +6,20 @@
     <meta name="theme-color" id="meta-theme-color" content="#0b101d">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>iChat 2027</title>
+    <title>iChat 1.0 — 2027</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="https://bunny.net|playfair-display:500,700|press-start-2p:400&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=4.0">
+    <link rel="stylesheet" href="/static/style.css?v=1.0">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-canvas"></canvas>
 
     <div id="auth-screen" class="auth-wrap">
         <div class="auth-card">
-            <div class="ny-badge">С НОВЫМ 2027 ГОДОМ!</div>
+            <div class="ny-badge">ОФИЦИАЛЬНЫЙ РЕЛИЗ 1.0</div>
             <div class="tg-logo">iC</div>
-            <h1>iChat <span class="gold-text">2027</span></h1>
-            <p class="auth-sub">Праздничный релиз мессенджера</p>
+            <h1>iChat <span class="gold-text">1.0</span></h1>
+            <p class="auth-sub">Мессенджер нового поколения</p>
 
             <div class="seg-tabs">
                 <button id="tab-login" class="active" onclick="switchAuthTab('login')">Вход</button>
@@ -92,22 +92,23 @@
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
-                        <h2>iChat <span class="gold-pill">2027</span></h2>
+                        <h2>iChat <span class="gold-pill">1.0</span></h2>
                         <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
                     </div>
                     <div class="top-actions">
                         <button class="circle-action" id="push-btn" title="Уведомления и звук" onclick="requestPushAndSound()">🔔</button>
-                        <button class="circle-action" title="Создать группу" onclick="openGroupModal()">
+                        <button class="circle-action" title="Создать группу или канал" onclick="openGroupModal()">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                         </button>
                     </div>
                 </header>
                 <div id="ny-countdown" class="ny-countdown">До Нового 2027 года...</div>
                 <div class="search-wrap">
-                    <input id="search-input" type="text" placeholder="Поиск чатов и @людей..." oninput="onSearch()">
+                    <input id="search-input" type="text" placeholder="Поиск чатов, каналов и @людей..." oninput="onSearch()">
                 </div>
                 <div class="folder-pills" id="folder-pills">
                     <button type="button" class="folder-pill active" data-folder="all" onclick="setChatFolder('all')">Все</button>
+                    <button type="button" class="folder-pill" data-folder="channel" onclick="setChatFolder('channel')">Каналы</button>
                     <button type="button" class="folder-pill" data-folder="dm" onclick="setChatFolder('dm')">Личные</button>
                     <button type="button" class="folder-pill" data-folder="group" onclick="setChatFolder('group')">Группы</button>
                     <button type="button" class="folder-pill" data-folder="unread" onclick="setChatFolder('unread')">Непрочитанные</button>
@@ -117,21 +118,21 @@
 
             <section id="view-contacts" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Контакты</h2>
-                    <button class="circle-action" title="Новая группа" onclick="openGroupModal()">
+                    <h2>Контакты и Каналы</h2>
+                    <button class="circle-action" title="Создать группу или канал" onclick="openGroupModal()">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                     </button>
                 </header>
                 <div class="search-wrap">
-                    <input id="people-search" type="text" placeholder="Найти по @username..." oninput="searchPeopleTab()">
+                    <input id="people-search" type="text" placeholder="Найти людей или @канал..." oninput="searchPeopleTab()">
                 </div>
                 <div id="people-list" class="scroll-area">
-                    <div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей</div>
+                    <div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей или каналы</div>
                 </div>
             </section>
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Обновления <span class="gold-pill">v4.0</span></h2>
+                    <h2>Обновления <span class="gold-pill">1.0</span></h2>
                 </header>
                 <div class="scroll-area custom-pad">
                     <div id="update-admin-box" class="card-block" style="display:none">
@@ -221,6 +222,7 @@
                         <div id="prof-id-line" class="prof-id-line">ID: 00000000</div>
                         <div class="prof-quick-actions">
                             <button type="button" class="prof-pill-btn" onclick="copyMyProfileLink()">🔗 Моя ссылка</button>
+                            <button type="button" class="prof-pill-btn" onclick="openMyGiftsModal()">🎁 Мои подарки</button>
                         </div>
                     </div>
 
@@ -254,7 +256,7 @@
                             </div>
                         </div>
                         <div class="custom-color-row">
-                            <span>Режим «Невидимка» (скрыть «печатает...»)</span>
+                            <span>Режим «Невидимка» (скрыть онлайн и «печатает...»)</span>
                             <button type="button" id="stealth-toggle-btn" class="btn-ghost" onclick="toggleStealthMode()">Выкл</button>
                         </div>
                     </div>
@@ -286,7 +288,7 @@
         </aside>
         <main class="chat-stage">
             <div id="empty-pane" class="stage-empty">
-                <div class="empty-pill">Выберите чат слева, чтобы начать общение</div>
+                <div class="empty-pill">Выберите канал или чат слева, чтобы начать общение</div>
             </div>
 
             <div id="conv-pane" class="conv-wrap" style="display:none">
@@ -301,13 +303,17 @@
                             <div id="chat-sub" class="head-sub">в сети</div>
                         </div>
                     </div>
-                    <button type="button" class="icon-btn" title="Инфо о чате" onclick="openChatInfo()">
+                    <button type="button" class="icon-btn" title="Инфо о чате / канале" onclick="openChatInfo()">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                     </button>
                 </header>
 
-                <div id="global-pin" class="global-pin" style="display:none">
-                    <span>📌 Общий чат iChat 2027 — соблюдайте правила общения</span>
+                <div id="pinned-bar" class="pinned-bar" style="display:none" onclick="scrollToPinnedMsg()">
+                    <div class="pinned-bar-left">
+                        <div class="pinned-bar-title">📌 Закреплённое сообщение</div>
+                        <div id="pinned-bar-text" class="pinned-bar-text"></div>
+                    </div>
+                    <button type="button" id="unpin-btn" class="btn-ghost" style="display:none;padding:3px 7px" onclick="event.stopPropagation();unpinCurrentChat()">✕</button>
                 </div>
 
                 <div id="msg-scroll" class="msg-scroll">
@@ -316,6 +322,9 @@
                 </div>
 
                 <div id="frozen-banner" class="frozen-banner" style="display:none">Ваш аккаунт заморожен администратором</div>
+                <div id="channel-readonly-bar" class="channel-readonly-bar" style="display:none">
+                    📢 Вы подписаны на канал • Публиковать посты могут только администраторы
+                </div>
 
                 <div id="emoji-pop" class="emoji-pop" style="display:none"></div>
                 <div id="sticker-pop" class="sticker-pop" style="display:none"></div>
@@ -335,7 +344,7 @@
                         <div class="voice-rec-left">
                             <span class="rec-dot"></span>
                             <span id="voice-rec-timer">0:00</span>
-                            <span class="voice-rec-hint">Идёт запись...</span>
+                            <span class="voice-rec-hint">Идёт запись ГС...</span>
                         </div>
                         <div style="display:flex;align-items:center;gap:8px">
                             <button type="button" class="voice-cancel-btn" onclick="cancelVoiceRecord()">Отмена</button>
@@ -356,6 +365,7 @@
                         <button type="button" id="mic-btn" class="icon-btn mic-btn" title="Голосовое сообщение" onclick="toggleVoiceRecord()">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
                         </button>
+                        <button type="button" id="round-btn" class="icon-btn" title="Видеокружочек" onclick="startRoundRecord()">📹</button>
                         <button type="submit" id="send-btn" class="send-circle" aria-label="Отправить">
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                         </button>
@@ -363,6 +373,15 @@
                 </form>
             </div>
         </main>
+    </div>
+
+    <div id="round-rec-overlay" class="round-rec-overlay" style="display:none">
+        <div class="round-rec-circle"><video id="round-preview-vid" autoplay muted playsinline></video></div>
+        <div style="font-size:18px;font-weight:800;color:#fff" id="round-rec-timer">0:00</div>
+        <div style="display:flex;gap:12px">
+            <button type="button" class="btn-danger-full" style="width:auto;padding:10px 20px" onclick="stopRoundRecord(true)">Отмена</button>
+            <button type="button" class="btn-accent" style="width:auto;padding:10px 24px" onclick="stopRoundRecord(false)">Отправить кружочек</button>
+        </div>
     </div>
 
     <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this)closeModal()">
@@ -379,6 +398,6 @@
         <img id="lightbox-img" src="" alt="">
     </div>
 
-    <script src="/static/app.js?v=4.0"></script>
+    <script src="/static/app.js?v=1.0"></script>
 </body>
 </html>
