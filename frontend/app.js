@@ -555,7 +555,7 @@ async function buyPremiumInTelegram() {
     const pubId = getPublicId(me);
     const tgText = encodeURIComponent(`Привет! Хочу оформить iChat Premium (${selectedPremPlan}). Мой ник: @${me.username}, ID: ${pubId}`);
     try { await api("POST", "/api/premium/notify-buy", { plan: selectedPremPlan }); } catch {}
-    window.open(`https://t.me{tgText}`, "_blank", "noopener");
+    window.open(`https://t.me/idkWOmaaan`, "_blank", "noopener");
 }
 
 async function redeemPromoCode() {
@@ -828,7 +828,7 @@ async function loadOlder() {
 }
 
 function buildVoicePlayerHtml(url) {
-    const bars =;
+    const bars = Array.from({ length: 24 }, (_, i) => 25 + ((i * 37) % 70));
     const barsHtml = bars.map((h, i) => `<span class="vp-bar" data-idx="${i}" style="height:${h}%"></span>`).join("");
     return `
         <div class="voice-player" data-src="${url}">
