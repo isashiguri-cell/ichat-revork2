@@ -1869,3 +1869,58 @@ openChatInfo = async function() {
         body.innerHTML = `<div class="empty-hint">Не удалось загрузить информацию о чате</div>`;
     }
 };
+/* === ЧЕСТНЫЕ РЕАКЦИИ (1 ПОЛЬЗОВАТЕЛЬ = 1 РЕАКЦИЯ) === */
+sendReaction = async function(msgId, emoji) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+
+    m._reactions = m._reactions || {};
+    const prev = m._my_reaction;
+
+    if (prev === emoji) {
+        m._reactions[emoji] = Math.max(0, (m._reactions[emoji] || 1) - 1);
+        if (m._reactions[emoji] === 0) delete m._reactions[emoji];
+        m._my_reaction = null;
+    } else {
+        if (prev && m._reactions[prev]) {
+            m._reactions[prev] = Math.max(0, m._reactions[prev] - 1);
+            if (m._reactions[prev] === 0) delete m._reactions[prev];
+        }
+        m._reactions[emoji] = (m._reactions[emoji] || 0) + 1;
+        m._my_reaction = emoji;
+    }
+    renderMessages(false);
+
+    try {
+        const res = await api("POST", `/api/messages/${msgId}/react`, { emoji });
+        if (res && res.reactions) {
+            m._reactions = res.reactions;
+            m._my_reaction = res.my_reaction || null;
+            renderMessages(false);
+        }
+    } catch {}
+};
+
+// Перехватываем WebSocket-событие message_react для синхронизации точных счётчиков
+const _origConnectWSReact = connectWS;
+connectWS = function() {
+    _origConnectWSReact();
+    if (!ws) return;
+    const prevOnMsg = ws.onmessage;
+    ws.onmessage = async e => {
+        try {
+            const ev = JSON.parse(e.data);
+            if (ev.type === "message_react" && ev.reactions) {
+                if (ev.chat_id === activeChatId) {
+                    const m = messages.find(x => x.id === ev.message_id);
+                    if (m) {
+                        m._reactions = ev.reactions;
+                        renderMessages(false);
+                    }
+                }
+                return;
+            }
+        } catch {}
+        if (prevOnMsg) await prevOnMsg(e);
+    };
+};
