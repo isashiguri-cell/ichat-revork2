@@ -18,6 +18,12 @@ class ProfileIn(BaseModel):
     username: str | None = Field(None, max_length=64)
 
 
+def _with_verified(user_dict: dict) -> dict:
+    out = public_user(user_dict)
+    out["verified"] = bool(user_dict.get("verified")) or (user_dict.get("username") or "").lower() == "ichat"
+    return out
+
+
 async def _announce(user: dict) -> None:
     """Сообщаем всем онлайн, что профиль изменился."""
     await manager.broadcast({
@@ -39,14 +45,14 @@ async def update_me(data: ProfileIn, user: dict = Depends(active_user)):
     try:
         row = await db.pool.fetchrow(
             """UPDATE users SET username = $2, display_name = $3 WHERE id = $1
-               RETURNING id, username, display_name, avatar_url, role, status""",
+               RETURNING id, username, display_name, avatar_url, role, status, verified""",
             user["id"], username, display,
         )
     except asyncpg.UniqueViolationError:
         raise HTTPException(409, "Этот @username уже занят")
     result = dict(row)
     await _announce(result)
-    return public_user(result)
+    return _with_verified(result)
 
 
 @router.post("/me/avatar")
@@ -57,13 +63,13 @@ async def upload_avatar(file: UploadFile = File(...), user: dict = Depends(activ
     old = await db.pool.fetchval("SELECT avatar_url FROM users WHERE id = $1", user["id"])
     row = await db.pool.fetchrow(
         """UPDATE users SET avatar_url = $2 WHERE id = $1
-           RETURNING id, username, display_name, avatar_url, role, status""",
+           RETURNING id, username, display_name, avatar_url, role, status, verified""",
         user["id"], url,
     )
     await storage.delete_file(old)
     result = dict(row)
     await _announce(result)
-    return public_user(result)
+    return _with_verified(result)
 
 
 @router.get("/users/search")
@@ -73,10 +79,16 @@ async def search_users(q: str = "", user: dict = Depends(current_user)):
         return []
     pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     rows = await db.pool.fetch(
-        """SELECT id, username, display_name, avatar_url FROM users
+        """SELECT id, username, display_name, avatar_url, COALESCE(verified, FALSE) AS verified FROM users
            WHERE (username LIKE $1 OR lower(display_name) LIKE $1)
              AND id <> $2 AND status <> 'banned'
            ORDER BY (username = $3) DESC, username LIMIT 15""",
         pattern, user["id"], query,
     )
-    return [{**dict(r), "online": manager.is_online(r["id"])} for r in rows]
+    res = []
+    for r in rows:
+        item = dict(r)
+        item["verified"] = bool(item["verified"]) or item["username"].lower() == "ichat"
+        item["online"] = manager.is_online(r["id"])
+        res.append(item)
+    return res
