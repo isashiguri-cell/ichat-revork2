@@ -1572,3 +1572,34 @@ api = async function(method, url, body = null, isForm = false) {
     }
     return _origApiV35(method, url, body, isForm);
 };
+/* === ФИКС ОТОБРАЖЕНИЯ АВАТАРОК НА ТЕЛЕФОНАХ И В ANDROID-ПРИЛОЖЕНИИ === */
+function fixMobileAvatars() {
+    document.querySelectorAll(".ava img, .dock-circle img").forEach(img => {
+        if (img.hasAttribute("loading")) {
+            img.removeAttribute("loading");
+        }
+        if (!img.dataset.errBound) {
+            img.dataset.errBound = "1";
+            img.onerror = () => {
+                const parent = img.parentElement;
+                if (!parent) return;
+                const row = parent.closest(".chat-item, .head-user, .prof-hero");
+                const nameEl = row?.querySelector(".chat-name, .head-title, .hero-name");
+                const letter = (nameEl?.textContent?.trim()?.[0] || "U").toUpperCase();
+                parent.textContent = letter;
+            };
+        }
+    });
+}
+
+const _origRenderChatListAva = renderChatList;
+renderChatList = async function() {
+    await _origRenderChatListAva();
+    fixMobileAvatars();
+};
+
+const _origRenderHeaderAva = renderHeader;
+renderHeader = function() {
+    _origRenderHeaderAva();
+    fixMobileAvatars();
+};
