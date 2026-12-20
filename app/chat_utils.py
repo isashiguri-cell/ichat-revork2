@@ -2,12 +2,16 @@
 from fastapi import HTTPException
 
 from . import db
+from .deps import check_is_premium
 from .realtime import manager
 
 MESSAGE_SELECT = """
     SELECT m.id, m.chat_id, m.text, m.image_url, m.created_at, m.edited_at, m.deleted_at,
            u.id AS s_id, u.username AS s_username, u.display_name AS s_display,
            u.avatar_url AS s_avatar, COALESCE(u.verified, FALSE) AS s_verified,
+           u.premium_until AS s_premium_until,
+           COALESCE(u.name_color, '') AS s_name_color,
+           COALESCE(u.status_emoji, '') AS s_status_emoji,
            r.id AS r_id, r.text AS r_text, r.image_url AS r_image, r.deleted_at AS r_deleted,
            ru.display_name AS r_display
     FROM messages m
@@ -21,6 +25,9 @@ CHAT_SELECT = """
            cm.last_read_message_id,
            p.id AS p_id, p.username AS p_username, p.display_name AS p_display,
            p.avatar_url AS p_avatar, COALESCE(p.verified, FALSE) AS p_verified,
+           p.premium_until AS p_premium_until,
+           COALESCE(p.name_color, '') AS p_name_color,
+           COALESCE(p.status_emoji, '') AS p_status_emoji,
            (SELECT last_read_message_id FROM chat_members WHERE chat_id = c.id AND user_id = p.id) AS peer_read,
            m.id AS m_id, m.text AS m_text, m.image_url AS m_image, m.sender_id AS m_sender,
            m.created_at AS m_at, m.deleted_at AS m_deleted,
@@ -33,7 +40,8 @@ CHAT_SELECT = """
     JOIN chats c ON c.id = cm.chat_id
     LEFT JOIN LATERAL (SELECT * FROM messages WHERE chat_id = c.id ORDER BY id DESC LIMIT 1) m ON true
     LEFT JOIN LATERAL (
-        SELECT u.id, u.username, u.display_name, u.avatar_url, u.verified
+        SELECT u.id, u.username, u.display_name, u.avatar_url, u.verified,
+               u.premium_until, u.name_color, u.status_emoji
         FROM chat_members o JOIN users u ON u.id = o.user_id
         WHERE c.type = 'dm' AND o.chat_id = c.id AND o.user_id <> $1
         LIMIT 1) p ON true
@@ -50,6 +58,7 @@ def _is_verified(username: str | None, flag: bool | None) -> bool:
 
 def msg_out(row) -> dict:
     deleted = row["deleted_at"] is not None
+    s_prem = check_is_premium({"username": row["s_username"], "premium_until": row["s_premium_until"]})
     reply = None
     if row["r_id"] is not None:
         reply = {
@@ -68,6 +77,9 @@ def msg_out(row) -> dict:
             "display_name": row["s_display"],
             "avatar_url": row["s_avatar"],
             "verified": _is_verified(row["s_username"], row["s_verified"]),
+            "is_premium": s_prem,
+            "name_color": row["s_name_color"] if s_prem else "",
+            "status_emoji": row["s_status_emoji"] if s_prem else "",
         },
         "text": "" if deleted else row["text"],
         "image_url": "" if deleted else row["image_url"],
@@ -87,6 +99,7 @@ def chat_out(row) -> dict:
     is_dm = row["type"] == "dm"
     is_global = row["type"] == "global"
     peer_verified = _is_verified(row["p_username"], row["p_verified"]) if is_dm else False
+    peer_prem = check_is_premium({"username": row["p_username"], "premium_until": row["p_premium_until"]}) if is_dm else False
     last = None
     if row["m_id"] is not None:
         deleted = row["m_deleted"] is not None
@@ -104,12 +117,18 @@ def chat_out(row) -> dict:
         "title": (row["p_display"] if is_dm else row["title"]) or "",
         "avatar_url": (row["p_avatar"] if is_dm else row["avatar_url"]) or "",
         "verified": peer_verified if is_dm else is_global,
+        "is_premium": peer_prem,
+        "name_color": (row["p_name_color"] if peer_prem else "") if is_dm else "",
+        "status_emoji": (row["p_status_emoji"] if peer_prem else "") if is_dm else "",
         "peer": {
             "id": row["p_id"],
             "username": row["p_username"],
             "display_name": row["p_display"],
             "avatar_url": row["p_avatar"],
             "verified": peer_verified,
+            "is_premium": peer_prem,
+            "name_color": row["p_name_color"] if peer_prem else "",
+            "status_emoji": row["p_status_emoji"] if peer_prem else "",
             "online": manager.is_online(row["p_id"]),
             "last_read_message_id": row["peer_read"] or 0,
         } if is_dm and row["p_id"] is not None else None,
