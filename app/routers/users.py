@@ -249,3 +249,60 @@ async def search_users(q: str = "", user: dict = Depends(current_user)):
         item.pop("premium_until", None)
         res.append(item)
     return res
+GIFT_CATALOG = {
+    "🎄": ("Новогодняя ёлка", False),
+    "🧸": ("Плюшевый мишка", False),
+    "🎂": ("Праздничный торт", False),
+    "🌹": ("Алая роза", False),
+    "👑": ("Золотая корона", True),
+    "💎": ("Бриллиант iChat", True),
+    "🚀": ("Звёздная ракета", True),
+    "🏆": ("Кубок легенды", True),
+}
+
+class GiftIn(BaseModel):
+    emoji: str = Field(max_length=16)
+    comment: str = Field("", max_length=120)
+
+@router.get("/users/{user_id}/gifts")
+async def get_user_gifts(user_id: int, user: dict = Depends(current_user)):
+    rows = await db.pool.fetch(
+        """SELECT g.id, g.gift_emoji, g.gift_name, g.comment, g.created_at,
+                  u.id AS from_id, u.username AS from_username, u.display_name AS from_display
+           FROM user_gifts g JOIN users u ON u.id = g.from_user_id
+           WHERE g.to_user_id = $1
+           ORDER BY g.id DESC LIMIT 30""",
+        user_id,
+    )
+    return [dict(r) for r in rows]
+
+@router.post("/users/{user_id}/gift")
+async def send_user_gift(user_id: int, data: GiftIn, user: dict = Depends(active_user)):
+    if user_id == user["id"]:
+        raise HTTPException(400, "Нельзя подарить подарок самому себе")
+    em = data.emoji.strip()
+    if em not in GIFT_CATALOG:
+        raise HTTPException(400, "Неизвестный подарок")
+    gift_name, prem_only = GIFT_CATALOG[em]
+    if prem_only and not check_is_premium(user):
+        raise HTTPException(403, "Этот эксклюзивный подарок доступен только с iChat Premium")
+    if not limits.allow(f"gift:{user['id']}", 10, 60):
+        raise HTTPException(429, "Слишком много подарков за минуту")
+
+    target = await db.pool.fetchrow("SELECT id, username FROM users WHERE id = $1 AND status <> 'banned'", user_id)
+    if not target:
+        raise HTTPException(404, "Пользователь не найден")
+
+    row = await db.pool.fetchrow(
+        """INSERT INTO user_gifts (to_user_id, from_user_id, gift_emoji, gift_name, comment)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id, gift_emoji, gift_name, comment, created_at""",
+        user_id, user["id"], em, gift_name, data.comment.strip(),
+    )
+    await manager.send_users([user_id], {
+        "type": "gift_received",
+        "from_display": user["display_name"],
+        "gift_emoji": em,
+        "gift_name": gift_name,
+    })
+    return dict(row)
