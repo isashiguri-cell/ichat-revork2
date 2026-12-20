@@ -1572,7 +1572,7 @@ api = async function(method, url, body = null, isForm = false) {
     }
     return _origApiV35(method, url, body, isForm);
 };
-/* === ФИКС ОТОБРАЖЕНИЯ АВАТАРОК НА ТЕЛЕФОНАХ И В ANDROID-ПРИЛОЖЕНИИ === */
+/* === ФИКС ОТОБРАЖЕНИЯ АВАТАРОК НА ТЕЛЕФОНАХ (С АВТО-ПОВТОРОМ ПРИ ПРОБУЖДЕНИИ СЕРВЕРА) === */
 function fixMobileAvatars() {
     document.querySelectorAll(".ava img, .dock-circle img").forEach(img => {
         if (img.hasAttribute("loading")) {
@@ -1580,7 +1580,18 @@ function fixMobileAvatars() {
         }
         if (!img.dataset.errBound) {
             img.dataset.errBound = "1";
+            img.dataset.retries = "0";
+            const origSrc = img.getAttribute("src");
+
             img.onerror = () => {
+                const retries = Number(img.dataset.retries || 0);
+                if (retries < 2 && origSrc) {
+                    img.dataset.retries = String(retries + 1);
+                    setTimeout(() => {
+                        img.src = origSrc + (origSrc.includes("?") ? "&" : "?") + "r=" + Date.now();
+                    }, 2200);
+                    return;
+                }
                 const parent = img.parentElement;
                 if (!parent) return;
                 const row = parent.closest(".chat-item, .head-user, .prof-hero");
@@ -1591,15 +1602,3 @@ function fixMobileAvatars() {
         }
     });
 }
-
-const _origRenderChatListAva = renderChatList;
-renderChatList = async function() {
-    await _origRenderChatListAva();
-    fixMobileAvatars();
-};
-
-const _origRenderHeaderAva = renderHeader;
-renderHeader = function() {
-    _origRenderHeaderAva();
-    fixMobileAvatars();
-};
