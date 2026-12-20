@@ -1924,3 +1924,431 @@ connectWS = function() {
         if (prevOnMsg) await prevOnMsg(e);
     };
 };
+/* ==================== ОБНОВЛЕНИЕ v4.0: ICHAT PREMIUM, СТИКЕРЫ И ПРОМОКОДЫ ==================== */
+
+const PREMIUM_THEMES = new Set(["forest-mist", "material-peach", "ui-glass", "midnight-gold"]);
+const PREMIUM_EMOJIS = ["👑", "💎", "🚀", "⚡", "🤯", "💯"];
+
+function hasPremium() {
+    if (!me) return false;
+    return Boolean(me.is_premium) || (me.username || "").toLowerCase() === "ichat";
+}
+
+function renderPremiumBadgesHtml(u) {
+    if (!u) return "";
+    let out = "";
+    if (isUserVerified(u)) out += VERIFIED_SVG;
+    const isPrem = Boolean(u.is_premium) || (u.username || "").toLowerCase() === "ichat";
+    if (isPrem) {
+        const stEmoji = u.status_emoji || "👑";
+        out += `<span class="prem-crown" title="iChat Premium">${stEmoji}</span>`;
+    }
+    return out;
+}
+
+function getGradClass(u) {
+    if (!u || !u.name_color) return "";
+    const isPrem = Boolean(u.is_premium) || (u.username || "").toLowerCase() === "ichat";
+    return isPrem ? `name-grad-${u.name_color}` : "";
+}
+
+let selectedPremPlan = "1 месяц — 149 ₽ (~85 ⭐️)";
+
+function selectPremPlan(el, planText) {
+    selectedPremPlan = planText;
+    document.querySelectorAll(".prem-plan-card").forEach(c => c.classList.remove("active"));
+    el.classList.add("active");
+}
+
+async function buyPremiumInTelegram() {
+    const pubId = getPublicId(me);
+    const tgText = encodeURIComponent(`Привет! Хочу оформить iChat Premium (${selectedPremPlan}). Мой ник: @${me.username}, ID: ${pubId}`);
+    try {
+        await api("POST", "/api/premium/notify-buy", { plan: selectedPremPlan });
+    } catch {}
+    window.open(`https://t.me{tgText}`, "_blank", "noopener");
+}
+
+async function redeemPromoCode() {
+    const inp = document.getElementById("promo-code-inp");
+    const statusEl = document.getElementById("promo-status");
+    const code = inp?.value.trim();
+    if (!code) return;
+    try {
+        const res = await api("POST", "/api/premium/redeem", { code });
+        if (res.user) {
+            me = res.user;
+            paintMe();
+        }
+        if (statusEl) {
+            statusEl.style.color = "var(--ok)";
+            statusEl.textContent = `Успешно! Активирован iChat Premium на ${res.days} дн.`;
+        }
+        setTimeout(() => openPremiumModal(), 1200);
+    } catch (err) {
+        if (statusEl) {
+            statusEl.style.color = "var(--danger)";
+            statusEl.textContent = err.message;
+        }
+    }
+}
+
+function openPremiumModal() {
+    showModalBox("👑 iChat Premium", "470px");
+    const body = document.getElementById("modal-body");
+    const isPrem = hasPremium();
+    const untilText = me.premium_until
+        ? (new Date(me.premium_until).getFullYear() >= 2090 ? "Активна бессрочно" : `Активна до ${new Date(me.premium_until).toLocaleDateString("ru-RU")}`)
+        : "Не активна";
+
+    body.innerHTML = `
+        <div class="prem-hero-box">
+            <div style="font-size:28px;margin-bottom:4px">👑</div>
+            <div style="font-size:18px;font-weight:800;color:#fde68a">iChat Premium 2027</div>
+            <div style="font-size:12.5px;color:var(--subtext);margin-top:4px">Статус: <b style="color:${isPrem ? "var(--ok)" : "var(--text)"}">${isPrem ? untilText : "Базовый аккаунт"}</b></div>
+        </div>
+
+        <div class="prem-plans">
+            <div class="prem-plan-card active" onclick="selectPremPlan(this, '1 месяц — 149 ₽ (~85 ⭐️)')">
+                <div style="font-size:12px;color:var(--subtext)">1 месяц</div>
+                <div style="font-size:16px;font-weight:800;color:#fde68a;margin:3px 0">149 ₽</div>
+                <div style="font-size:11px;color:var(--subtext)">~85 ⭐️</div>
+            </div>
+            <div class="prem-plan-card" onclick="selectPremPlan(this, '3 месяца — 399 ₽ (~225 ⭐️)')">
+                <div style="font-size:12px;color:var(--subtext)">3 месяца</div>
+                <div style="font-size:16px;font-weight:800;color:#fde68a;margin:3px 0">399 ₽</div>
+                <div style="font-size:11px;color:var(--ok)">Выгода 10%</div>
+            </div>
+            <div class="prem-plan-card" onclick="selectPremPlan(this, 'Навсегда — 899 ₽ (~500 ⭐️)')">
+                <div style="font-size:12px;color:var(--subtext)">Навсегда</div>
+                <div style="font-size:16px;font-weight:800;color:#fde68a;margin:3px 0">899 ₽</div>
+                <div style="font-size:11px;color:var(--subtext)">~500 ⭐️</div>
+            </div>
+        </div>
+
+        <button type="button" class="btn-accent" style="background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1c1202" onclick="buyPremiumInTelegram()">
+            💎 Оплатить в Telegram (@moggerasik)
+        </button>
+
+        <div class="prem-perks">
+            <div class="prem-perk-item"><span>✨</span><span><b>Градиентный ник, корона и статус-эмодзи</b> в общем чате</span></div>
+            <div class="prem-perk-item"><span>🎭</span><span><b>Личный стикерпак</b> (загрузка стикеров из Telegram, PNG/WEBP/GIF)</span></div>
+            <div class="prem-perk-item"><span>🖼️</span><span><b>GIF-аватарки, золотая рамка</b> и 4 эксклюзивные темы дизайна</span></div>
+            <div class="prem-perk-item"><span>🎙️</span><span><b>Голосовые до 5 минут</b>, сообщения до 8000 знаков и особые реакции</span></div>
+            <div class="prem-perk-item"><span>🥷</span><span><b>Режим «Невидимка»</b> (скрытие «печатает...») и свои обои/шрифты</span></div>
+        </div>
+
+        <div class="admin-card" style="margin-top:4px">
+            <div class="card-label">Есть промокод?</div>
+            <div style="display:flex;gap:8px">
+                <input id="promo-code-inp" type="text" placeholder="Введите промокод" style="text-transform:uppercase">
+                <button type="button" class="btn-ghost" onclick="redeemPromoCode()">Активировать</button>
+            </div>
+            <div id="promo-status" style="font-size:12px;margin-top:4px"></div>
+        </div>
+    `;
+}
+async function setPremColor(color) {
+    try {
+        me = await api("PATCH", "/api/me", { name_color: color });
+        paintMe();
+    } catch (err) { alert(err.message); }
+}
+
+async function setPremEmoji(emoji) {
+    try {
+        me = await api("PATCH", "/api/me", { status_emoji: emoji });
+        paintMe();
+    } catch (err) { alert(err.message); }
+}
+
+async function toggleStealthMode() {
+    try {
+        me = await api("PATCH", "/api/me", { stealth_mode: !me.stealth_mode });
+        paintMe();
+    } catch (err) { alert(err.message); }
+}
+
+const _origPaintMeV40 = paintMe;
+paintMe = function() {
+    _origPaintMeV40();
+    const isPrem = hasPremium();
+    const titleEl = document.getElementById("prof-name-title");
+    if (titleEl) {
+        const grad = getGradClass(me);
+        titleEl.innerHTML = `<span class="${grad}">${me.display_name}</span>${renderPremiumBadgesHtml(me)}`;
+    }
+    const avaEl = document.getElementById("prof-ava");
+    if (avaEl) avaEl.classList.toggle("prem-ring", isPrem);
+
+    const premBtnLabel = document.getElementById("prem-btn-label");
+    if (premBtnLabel) {
+        premBtnLabel.textContent = isPrem ? "👑 iChat Premium активен — управление" : "👑 iChat Premium — открыть возможности (149 ₽)";
+    }
+    const premCard = document.getElementById("prem-settings-card");
+    if (premCard) {
+        premCard.style.display = isPrem ? "flex" : "none";
+        document.querySelectorAll("#prem-color-btns button").forEach(b => {
+            b.classList.toggle("active", b.dataset.col === (me.name_color || ""));
+        });
+        const stBtn = document.getElementById("stealth-toggle-btn");
+        if (stBtn) stBtn.textContent = me.stealth_mode ? "Вкл (скрыт)" : "Выкл";
+    }
+};
+
+const _origApplySiteThemeV40 = applySiteTheme;
+applySiteTheme = function(themeName, resetOverrides = true) {
+    if (PREMIUM_THEMES.has(themeName) && !hasPremium()) {
+        openPremiumModal();
+        return;
+    }
+    _origApplySiteThemeV40(themeName, resetOverrides);
+};
+
+const _origUploadWallpaperV40 = uploadWallpaper;
+uploadWallpaper = function(e) {
+    if (!hasPremium()) {
+        e.target.value = "";
+        openPremiumModal();
+        return;
+    }
+    _origUploadWallpaperV40(e);
+};
+
+const _origUploadCustomFontV40 = uploadCustomFont;
+uploadCustomFont = function(e) {
+    if (!hasPremium()) {
+        e.target.value = "";
+        openPremiumModal();
+        return;
+    }
+    _origUploadCustomFontV40(e);
+};
+
+const _origSendTypingV40 = sendTypingEvent;
+sendTypingEvent = function() {
+    if (hasPremium() && me?.stealth_mode) return;
+    _origSendTypingV40();
+};
+
+if (typeof QUICK_EMOJIS !== "undefined") {
+    PREMIUM_EMOJIS.forEach(em => {
+        if (!QUICK_EMOJIS.includes(em)) QUICK_EMOJIS.push(em);
+    });
+}
+
+let myStickers = [];
+
+async function toggleStickerPicker() {
+    const pop = document.getElementById("sticker-pop");
+    const emoPop = document.getElementById("emoji-pop");
+    if (emoPop) emoPop.style.display = "none";
+    if (!pop) return;
+
+    if (pop.style.display === "block") {
+        pop.style.display = "none";
+        return;
+    }
+
+    pop.style.display = "block";
+    if (!hasPremium()) {
+        pop.innerHTML = `
+            <div style="text-align:center;padding:12px">
+                <div style="font-size:13.5px;font-weight:700;color:#fde68a;margin-bottom:6px">👑 Личный стикерпак доступен в iChat Premium</div>
+                <div style="font-size:12px;color:var(--subtext);margin-bottom:10px">Загружайте любые стикеры из Telegram (.webp, .png, .gif) и отправляйте их без рамки!</div>
+                <button type="button" class="btn-accent small" onclick="document.getElementById('sticker-pop').style.display='none';openPremiumModal()">Открыть iChat Premium</button>
+            </div>
+        `;
+        return;
+    }
+
+    pop.innerHTML = `<div class="empty-hint" style="padding:10px">Загрузка стикеров...</div>`;
+    try {
+        myStickers = await api("GET", "/api/stickers");
+        renderStickerGrid();
+    } catch {
+        pop.innerHTML = `<div class="empty-hint">Не удалось загрузить стикеры</div>`;
+    }
+}
+function renderStickerGrid() {
+    const pop = document.getElementById("sticker-pop");
+    if (!pop) return;
+    const itemsHtml = myStickers.map(s => `
+        <div class="sticker-thumb" onclick="sendStickerMsg('${s.image_url}')">
+            <img src="${s.image_url}" alt="sticker">
+        </div>
+    `).join("");
+
+    pop.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:12px;font-weight:700;color:var(--accent)">Мои стикеры (${myStickers.length})</span>
+            <label class="btn-ghost" style="cursor:pointer;font-size:11.5px;padding:4px 10px">
+                + Добавить стикер
+                <input type="file" accept="image/*" style="display:none" onchange="uploadNewSticker(event)">
+            </label>
+        </div>
+        <div class="sticker-grid">
+            ${itemsHtml || `<div style="grid-column:1/-1;font-size:12px;color:var(--subtext);text-align:center;padding:12px">Нажмите «+ Добавить стикер», чтобы загрузить картинку или стикер из Telegram</div>`}
+        </div>
+    `;
+}
+
+async function uploadNewSticker(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const st = await _origApi("POST", "/api/stickers", fd, true);
+        myStickers.unshift(st);
+        renderStickerGrid();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function sendStickerMsg(url) {
+    if (!activeChatId) return;
+    const pop = document.getElementById("sticker-pop");
+    if (pop) pop.style.display = "none";
+    try {
+        const realMsg = await _origApi("POST", `/api/chats/${activeChatId}/messages`, {
+            text: "[sticker]" + url, image_url: "", reply_to_id: null
+        });
+        messages.push(realMsg);
+        CacheStore.saveChatMsgs(activeChatId, [realMsg]);
+        renderMessages(true);
+        loadChats();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+const _origRenderMessagesV40 = renderMessages;
+renderMessages = function(scrollBottom = false) {
+    _origRenderMessagesV40(scrollBottom);
+    const rows = document.querySelectorAll("#msg-list .msg-row");
+    messages.forEach((m, idx) => {
+        const row = rows[idx];
+        if (!row) return;
+        const bubble = row.querySelector(".bubble");
+        const authorEl = row.querySelector(".b-author");
+        if (authorEl && m.sender) {
+            const grad = getGradClass(m.sender);
+            authorEl.innerHTML = `<span class="${grad}">${m.sender.display_name}</span>${renderPremiumBadgesHtml(m.sender)}`;
+        }
+        if (bubble && (m.text || "").startsWith("[sticker]")) {
+            const url = m.text.slice(9).trim();
+            bubble.classList.add("is-sticker");
+            const textDiv = Array.from(bubble.children).find(el => el.tagName === "DIV" && !el.className);
+            if (textDiv) {
+                textDiv.innerHTML = `<img class="msg-sticker-img" src="${url}" onclick="openLightbox('${url}')">`;
+            }
+        }
+    });
+};
+
+const _origRenderChatListV40 = renderChatList;
+renderChatList = async function() {
+    await _origRenderChatListV40();
+    document.querySelectorAll("#chat-list .chat-prev").forEach(el => {
+        if ((el.textContent || "").startsWith("[sticker]")) {
+            el.textContent = "🎭 Стикер";
+        }
+    });
+};
+
+async function admTogglePremium(id, days) {
+    try {
+        await api("POST", `/api/admin/users/${id}/premium`, { days });
+        renderAdminUsers();
+    } catch (err) { alert(err.message); }
+}
+
+async function renderAdminPromos() {
+    const box = document.getElementById("admin-content");
+    try {
+        const promos = await api("GET", "/api/admin/promos");
+        const formHtml = `
+            <div class="admin-card" style="margin-bottom:12px">
+                <div class="card-label">Создать промокод на iChat Premium</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <input id="new-promo-code" type="text" placeholder="Код (напр. VIP2027)" style="flex:1;min-width:120px;text-transform:uppercase">
+                    <input id="new-promo-days" type="text" inputmode="numeric" value="30" placeholder="Дней" style="width:75px">
+                    <input id="new-promo-uses" type="text" inputmode="numeric" value="1" placeholder="Активаций" style="width:90px">
+                    <button class="btn-accent small" onclick="admCreatePromo()">Создать</button>
+                </div>
+            </div>
+        `;
+        const listHtml = promos.length ? promos.map(p => `
+            <div class="admin-card" style="margin-bottom:8px">
+                <div class="chat-top">
+                    <b>🎟️ ${p.code} <span style="color:#fbbf24">(${p.days} дн.)</span></b>
+                    <button class="btn-ghost" onclick="admDeletePromo('${p.code}')">Удалить</button>
+                </div>
+                <div style="font-size:12px;color:var(--subtext)">Осталось активаций: ${p.uses_left}</div>
+            </div>
+        `).join("") : `<div class="empty-hint">Активных промокодов нет</div>`;
+        box.innerHTML = formHtml + listHtml;
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+async function admCreatePromo() {
+    const code = document.getElementById("new-promo-code")?.value.trim();
+    const days = parseInt(document.getElementById("new-promo-days")?.value || "30", 10);
+    const uses = parseInt(document.getElementById("new-promo-uses")?.value || "1", 10);
+    if (!code) return;
+    try {
+        await api("POST", "/api/admin/promos", { code, days, uses });
+        renderAdminPromos();
+    } catch (err) { alert(err.message); }
+}
+
+async function admDeletePromo(code) {
+    try {
+        await api("DELETE", `/api/admin/promos/${encodeURIComponent(code)}`);
+        renderAdminPromos();
+    } catch (err) { alert(err.message); }
+}
+
+const _origOpenAdminModalV40 = openAdminModal;
+openAdminModal = function() {
+    _origOpenAdminModalV40();
+    const tabs = document.querySelector("#modal-body .seg-tabs");
+    if (tabs && me?.username?.toLowerCase() === "ichat" && !document.getElementById("adm-tab-promos")) {
+        const btn = document.createElement("button");
+        btn.id = "adm-tab-promos";
+        btn.textContent = "Промокоды";
+        btn.onclick = () => {
+            tabs.querySelectorAll("button").forEach(b => b.classList.remove("active"));
+            btn.classList.add("active");
+            renderAdminPromos();
+        };
+        tabs.appendChild(btn);
+    }
+};
+
+const _origRenderAdminUsersV40 = renderAdminUsers;
+renderAdminUsers = async function() {
+    await _origRenderAdminUsersV40();
+    if (me?.username?.toLowerCase() !== "ichat") return;
+    try {
+        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
+        const cards = document.querySelectorAll("#admin-content .admin-card");
+        users.forEach((u, idx) => {
+            const card = cards[idx + 3];
+            if (!card) return;
+            const isSuper = u.username?.toLowerCase() === "ichat";
+            const btns = card.querySelector(".admin-btns");
+            if (btns && !isSuper && !btns.querySelector(".prem-toggle-btn")) {
+                const pBtn = document.createElement("button");
+                pBtn.className = "btn-ghost prem-toggle-btn";
+                pBtn.style.color = "#fbbf24";
+                pBtn.textContent = u.is_premium ? "👑 Снять Premium" : "👑 Выдать Premium (30д)";
+                pBtn.onclick = () => admTogglePremium(u.id, u.is_premium ? 0 : 30);
+                btns.prepend(pBtn);
+            }
+        });
+    } catch {}
+};
