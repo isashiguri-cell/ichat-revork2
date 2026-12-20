@@ -1602,3 +1602,163 @@ function fixMobileAvatars() {
         }
     });
 }
+/* ==================== ОБНОВЛЕНИЕ v3.6: ГАЛОЧКИ ВЕРИФИКАЦИИ, ПАПКИ ЧАТОВ И РАНДОМНЫЙ ID ==================== */
+
+const VERIFIED_SVG = `<span class="verified-badge" title="Подтверждённый аккаунт"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 2.1 3.1-.3.8 3 2.7 1.6-1.1 2.9 1.1 2.9-2.7 1.6-.8 3-3.1-.3L12 22l-2.4-2.1-3.1.3-.8-3-2.7-1.6 1.1-2.9L3 9.8l2.7-1.6.8-3 3.1.3L12 2zm-1.2 13.2l5.6-5.6-1.4-1.4-4.2 4.2-2-2-1.4 1.4 3.4 3.4z"/></svg></span>`;
+
+function isUserVerified(u) {
+    if (!u) return false;
+    return Boolean(u.verified) || (u.username || "").toLowerCase() === "ichat";
+}
+
+// 1. Рандомный 8-значный public_id и кнопка копирования ссылки на профиль
+function getPublicId(user) {
+    if (user?.public_id) return user.public_id;
+    const key = CACHE_PREFIX + "pub_id_" + (user?.id || 0);
+    let saved = localStorage.getItem(key);
+    if (!saved) {
+        saved = String(10000000 + Math.floor(Math.random() * 89999999));
+        localStorage.setItem(key, saved);
+    }
+    return saved;
+}
+
+function copyMyProfileLink() {
+    if (!me?.username) return;
+    const link = `${location.origin}/?dm=${encodeURIComponent(me.username)}`;
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(link).then(() => alert("Ссылка на ваш профиль скопирована:\n" + link));
+    } else {
+        prompt("Скопируйте ссылку на ваш профиль:", link);
+    }
+}
+
+const _origPaintMeV36 = paintMe;
+paintMe = function() {
+    _origPaintMeV36();
+    const titleEl = document.getElementById("prof-name-title");
+    if (titleEl) {
+        titleEl.innerHTML = `${me.display_name}${isUserVerified(me) ? VERIFIED_SVG : ""}`;
+    }
+    const idEl = document.getElementById("prof-id-line");
+    if (idEl) {
+        idEl.textContent = `ID: ${getPublicId(me)}`;
+    }
+    const admBtn = document.getElementById("admin-open-btn");
+    if (admBtn && me.role === "admin") {
+        admBtn.style.display = "flex";
+    }
+};
+
+// 2. Папки-фильтры в списке чатов + синие галочки
+let activeChatFolder = "all";
+
+function setChatFolder(folder) {
+    activeChatFolder = folder;
+    document.querySelectorAll(".folder-pill").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.folder === folder);
+    });
+    renderChatList();
+}
+
+const _origRenderChatListV36 = renderChatList;
+renderChatList = async function() {
+    const origChats = chats;
+    if (activeChatFolder === "dm") chats = origChats.filter(c => c.type === "dm");
+    else if (activeChatFolder === "group") chats = origChats.filter(c => c.type === "group");
+    else if (activeChatFolder === "unread") chats = origChats.filter(c => (c.unread || 0) > 0);
+
+    await _origRenderChatListV36();
+    chats = origChats;
+
+    // Добавляем синие галочки верифицированным чатам/собеседникам
+    const q = document.getElementById("search-input")?.value.trim().replace(/^@/, "").toLowerCase() || "";
+    const filtered = q ? origChats.filter(c => c.title.toLowerCase().includes(q) || c.peer?.username.includes(q)) : origChats;
+    const folderFiltered = activeChatFolder === "dm" ? filtered.filter(c => c.type === "dm")
+        : activeChatFolder === "group" ? filtered.filter(c => c.type === "group")
+        : activeChatFolder === "unread" ? filtered.filter(c => (c.unread || 0) > 0)
+        : filtered;
+
+    const items = document.querySelectorAll("#chat-list .chat-item");
+    folderFiltered.forEach((c, idx) => {
+        const el = items[idx]?.querySelector(".chat-name");
+        const verified = c.type === "global" || Boolean(c.verified) || isUserVerified(c.peer);
+        if (el && verified && !el.querySelector(".verified-badge")) {
+            el.insertAdjacentHTML("beforeend", VERIFIED_SVG);
+        }
+    });
+};
+
+const _origRenderHeaderV36 = renderHeader;
+renderHeader = function() {
+    _origRenderHeaderV36();
+    const chat = chats.find(c => c.id === activeChatId);
+    const titleEl = document.getElementById("chat-title");
+    if (chat && titleEl) {
+        const verified = chat.type === "global" || Boolean(chat.verified) || isUserVerified(chat.peer);
+        if (verified && !titleEl.querySelector(".verified-badge")) {
+            titleEl.insertAdjacentHTML("beforeend", VERIFIED_SVG);
+        }
+    }
+};
+
+const _origBuildUserRowV36 = buildUserRow;
+buildUserRow = function(u) {
+    const item = _origBuildUserRowV36(u);
+    const nameEl = item.querySelector(".chat-name");
+    if (nameEl && isUserVerified(u) && !nameEl.querySelector(".verified-badge")) {
+        nameEl.insertAdjacentHTML("beforeend", VERIFIED_SVG);
+    }
+    return item;
+};
+
+// 3. Выдача и снятие галочек верификации в админ-панели (только для главного админа @ichat)
+async function admToggleVerify(id, verified) {
+    try {
+        await api("POST", `/api/admin/users/${id}/verify`, { verified });
+        renderAdminUsers();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+const _origRenderAdminUsersV36 = renderAdminUsers;
+renderAdminUsers = async function() {
+    await _origRenderAdminUsersV36();
+    if (me?.username?.toLowerCase() !== "ichat") return;
+
+    try {
+        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
+        const cards = document.querySelectorAll("#admin-content .admin-card");
+        // Первые 3 карточки — это статистика, далее идут карточки пользователей
+        users.forEach((u, idx) => {
+            const card = cards[idx + 3];
+            if (!card) return;
+            const isSuper = u.username?.toLowerCase() === "ichat";
+            const nameSpan = card.querySelector(".chat-top span b");
+            if (nameSpan && (u.verified || isSuper) && !nameSpan.parentElement.querySelector(".verified-badge")) {
+                nameSpan.insertAdjacentHTML("afterend", VERIFIED_SVG);
+            }
+            const btns = card.querySelector(".admin-btns");
+            if (btns && !isSuper && !btns.querySelector(".verify-toggle-btn")) {
+                const vBtn = document.createElement("button");
+                vBtn.className = "btn-ghost verify-toggle-btn";
+                vBtn.textContent = u.verified ? "✖ Снять галочку" : "☑️ Выдать галочку";
+                vBtn.onclick = () => admToggleVerify(u.id, !u.verified);
+                btns.prepend(vBtn);
+            }
+        });
+    } catch {}
+};
+
+// 4. Автооткрытие диалога при переходе по прямой ссылке /?dm=username
+window.addEventListener("load", () => {
+    const params = new URLSearchParams(location.search);
+    const dmUser = params.get("dm");
+    if (dmUser && me) {
+        history.replaceState({}, "", "/");
+        api("POST", "/api/chats/dm", { username: dmUser })
+            .then(async chat => { await loadChats(); openChat(chat.id); })
+            .catch(() => {});
+    }
+});
