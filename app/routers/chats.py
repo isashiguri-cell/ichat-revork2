@@ -86,6 +86,8 @@ async def _enrich_chat(item: dict, viewer_id: int) -> dict:
     others_read = [r["last_read_message_id"] or 0 for r in rows if r["user_id"] != viewer_id]
     item["peer_last_read_id"] = max(others_read) if others_read else 0
     return item
+
+
 @router.get("/chats")
 async def list_chats(user: dict = Depends(current_user)):
     items = await chat_list(user["id"])
@@ -153,23 +155,43 @@ async def chat_info(chat_id: int, user: dict = Depends(current_user)):
     items = await chat_list(user["id"], chat_id)
     info = await _enrich_chat(dict(items[0]), user["id"])
     members = []
-    if chat["type"] != "global":
+    if chat["type"] == "global":
         rows = await db.pool.fetch(
-            """SELECT u.id, u.username, u.display_name, u.avatar_url, cm.role, cm.last_read_message_id
+            """SELECT id, username, display_name, avatar_url, role, COALESCE(verified, FALSE) AS verified
+               FROM users WHERE status <> 'banned'
+               ORDER BY (lower(username) = 'ichat') DESC, (role = 'admin') DESC, id ASC LIMIT 300"""
+        )
+        for r in rows:
+            m = dict(r)
+            m["verified"] = bool(m["verified"]) or m["username"].lower() == "ichat"
+            m["online"] = manager.is_online(r["id"])
+            members.append(m)
+        members.sort(key=lambda x: (x["username"].lower() != "ichat", not x["online"], x["display_name"].lower()))
+    else:
+        rows = await db.pool.fetch(
+            """SELECT u.id, u.username, u.display_name, u.avatar_url, COALESCE(u.verified, FALSE) AS verified,
+                      cm.role, cm.last_read_message_id
                FROM chat_members cm JOIN users u ON u.id = cm.user_id
                WHERE cm.chat_id = $1 ORDER BY cm.joined_at""",
             chat_id,
         )
-        members = [{**dict(r), "online": manager.is_online(r["id"])} for r in rows]
+        for r in rows:
+            m = dict(r)
+            m["verified"] = bool(m["verified"]) or m["username"].lower() == "ichat"
+            m["online"] = manager.is_online(r["id"])
+            members.append(m)
     return {**info, "members": members}
-
-
 @router.patch("/chats/{chat_id}")
 async def rename_group(chat_id: int, data: RenameIn, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
-    _require_group_manager(chat)
+    is_super_or_admin = user["role"] == "admin" or user["username"].lower() == "ichat"
+    if chat["type"] == "global":
+        if not is_super_or_admin:
+            raise HTTPException(403, "Изменять общий чат может только администратор")
+    else:
+        _require_group_manager(chat)
     await db.pool.execute("UPDATE chats SET title = $2 WHERE id = $1", chat_id, data.title.strip())
-    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
 
@@ -232,6 +254,8 @@ async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_
     await manager.send_users([member_id], {"type": "chat_removed", "chat_id": chat_id})
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
+
+
 @router.get("/chats/{chat_id}/messages")
 async def history(
     chat_id: int,
