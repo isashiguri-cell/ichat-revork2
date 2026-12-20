@@ -24,16 +24,28 @@ async def upload_voice(file: UploadFile = File(...), user: dict = Depends(active
     return {"voice_url": url}
 
 
+import asyncio
+
 @router.get("/media/{fid}")
 async def get_media_file(fid: str):
     if not storage._MEDIA_URL_RE.fullmatch(f"/api/media/{fid}") or not storage.USE_MEDIA:
         raise HTTPException(404, "Файл не найден")
+
+    res = None
     async with httpx.AsyncClient(timeout=30.0) as client:
-        res = await client.get(
-            f"{storage.MEDIA_URL}/api/gw/file/{fid}",
-            headers={"X-Gw-Key": storage.MEDIA_KEY},
-        )
-    if res.status_code != 200:
+        for attempt in range(3):
+            try:
+                res = await client.get(
+                    f"{storage.MEDIA_URL}/api/gw/file/{fid}",
+                    headers={"X-Gw-Key": storage.MEDIA_KEY},
+                )
+                if res.status_code == 200 or res.status_code == 404:
+                    break
+            except httpx.RequestError:
+                pass
+            await asyncio.sleep(1.5)
+
+    if res is None or res.status_code != 200:
         raise HTTPException(404, "Файл не найден на медиа-сервере")
     return Response(
         content=res.content,
