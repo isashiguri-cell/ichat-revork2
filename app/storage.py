@@ -33,13 +33,11 @@ _MEDIA_URL_RE = re.compile(r"^/api/media/([0-9a-f]{32})$")
 
 _client = None
 
-
 def is_own_url(url: str) -> bool:
     """Принимаем в сообщениях только файлы из нашего хранилища."""
     if not url:
         return True
     return bool(_MEDIA_URL_RE.fullmatch(url)) or bool(_OWN_URL.fullmatch(url))
-
 
 def _inspect_audio(data: bytes) -> tuple[str, str]:
     if data.startswith(b"\x1a\x45\xdf\xa3"):
@@ -54,14 +52,12 @@ def _inspect_audio(data: bytes) -> tuple[str, str]:
         return ".m4a", "audio/mp4"
     raise HTTPException(400, "Неподдерживаемый формат голосового сообщения")
 
-
 def _inspect_video(data: bytes) -> tuple[str, str]:
-    if data.startswith(b"\x1a\x45\xdf\xa3"):
+    if b"webm" in data[:64].lower() or data.startswith(b"\x1a\x45\xdf\xa3"):
         return ".webm", "video/webm"
-    if len(data) > 12 and data[4:8] == b"ftyp":
+    if b"ftyp" in data[:32]:
         return ".mp4", "video/mp4"
     raise HTTPException(400, "Поддерживаются видеокружочки WEBM и MP4")
-
 
 def _inspect(data: bytes) -> tuple[str, str]:
     try:
@@ -76,7 +72,6 @@ def _inspect(data: bytes) -> tuple[str, str]:
     if width * height > MAX_PIXELS:
         raise HTTPException(400, "Слишком большое разрешение картинки")
     return FORMATS[fmt]
-
 
 def _s3():
     global _client
@@ -94,7 +89,6 @@ def _s3():
         )
     return _client
 
-
 def _write(key: str, data: bytes, content_type: str) -> None:
     if settings.use_s3:
         _s3().put_object(
@@ -106,13 +100,11 @@ def _write(key: str, data: bytes, content_type: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
-
 def _remove(key: str) -> None:
     if settings.use_s3:
         _s3().delete_object(Bucket=settings.s3_bucket, Key=key)
     else:
         (settings.data_dir / "uploads" / key).unlink(missing_ok=True)
-
 
 async def save_upload(file: UploadFile, kind: str) -> str:
     """kind: 'images', 'avatars', 'voices' или 'rounds'. Возвращает публичный URL."""
@@ -130,7 +122,6 @@ async def save_upload(file: UploadFile, kind: str) -> str:
     else:
         ext, content_type = await asyncio.to_thread(_inspect, data)
 
-    # 1. Отправка на внешний медиа-сервер ichat-media
     if USE_MEDIA:
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -149,7 +140,6 @@ async def save_upload(file: UploadFile, kind: str) -> str:
         if kind != "rounds":
             raise HTTPException(502, "Медиа-сервер отклонил загрузку")
 
-    # 2. Запасной вариант — S3 или локальный диск
     key = f"{kind}/{secrets.token_hex(12)}{ext}"
     try:
         await asyncio.to_thread(_write, key, data, content_type)
@@ -157,7 +147,6 @@ async def save_upload(file: UploadFile, kind: str) -> str:
         log.exception("Не удалось сохранить файл")
         raise HTTPException(502, "Не удалось сохранить файл, попробуйте позже")
     return f"{BASE_URL}/{key}"
-
 
 async def delete_file(url: str) -> None:
     if not url:
