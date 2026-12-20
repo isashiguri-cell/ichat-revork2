@@ -9,12 +9,11 @@
     <title>iChat 2027</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="https://bunny.net|playfair-display:500,700|press-start-2p:400&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=3.6">
+    <link rel="stylesheet" href="/static/style.css?v=4.0">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-canvas"></canvas>
 
-    <!-- ЭКРАН ВХОДА / РЕГИСТРАЦИИ -->
     <div id="auth-screen" class="auth-wrap">
         <div class="auth-card">
             <div class="ny-badge">С НОВЫМ 2027 ГОДОМ!</div>
@@ -55,7 +54,6 @@
         </div>
     </div>
 
-    <!-- ГЛАВНОЕ ОКНО ПРИЛОЖЕНИЯ -->
     <div id="app-screen" class="tg-shell" style="display:none">
         <nav class="nav-rail">
             <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
@@ -92,7 +90,6 @@
         </nav>
 
         <aside class="left-column">
-            <!-- ВКЛАДКА: ЧАТЫ -->
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
@@ -119,7 +116,6 @@
                 <div id="chat-list" class="scroll-area"></div>
             </section>
 
-            <!-- ВКЛАДКА: КОНТАКТЫ -->
             <section id="view-contacts" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Контакты</h2>
@@ -135,10 +131,9 @@
                 </div>
             </section>
 
-            <!-- ВКЛАДКА: ОБНОВЛЕНИЯ -->
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Обновления <span class="gold-pill">v3.6</span></h2>
+                    <h2>Обновления <span class="gold-pill">v4.0</span></h2>
                 </header>
                 <div class="scroll-area custom-pad">
                     <div id="update-admin-box" class="card-block" style="display:none">
@@ -151,7 +146,6 @@
                 </div>
             </section>
 
-            <!-- ВКЛАДКА: ДИЗАЙН И ТЕМЫ -->
             <section id="view-custom" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Дизайн</h2>
@@ -162,13 +156,13 @@
                         <div class="card-label">Темы оформления</div>
                         <div class="theme-grid">
                             <button type="button" class="theme-btn active" data-t="new-year" onclick="applySiteTheme('new-year')">Новогодняя 2027</button>
-                            <button type="button" class="theme-btn" data-t="forest-mist" onclick="applySiteTheme('forest-mist')">🌲 Хвойный лес</button>
-                            <button type="button" class="theme-btn" data-t="material-peach" onclick="applySiteTheme('material-peach')">🍑 Material Peach</button>
-                            <button type="button" class="theme-btn" data-t="ui-glass" onclick="applySiteTheme('ui-glass')">UI Glass 2027</button>
+                            <button type="button" class="theme-btn" data-t="forest-mist" onclick="applySiteTheme('forest-mist')">🌲 Хвойный лес 👑</button>
+                            <button type="button" class="theme-btn" data-t="material-peach" onclick="applySiteTheme('material-peach')">🍑 Material Peach 👑</button>
+                            <button type="button" class="theme-btn" data-t="ui-glass" onclick="applySiteTheme('ui-glass')">UI Glass 2027 👑</button>
                             <button type="button" class="theme-btn" data-t="dragon-glass" onclick="applySiteTheme('dragon-glass')">Dragon Glass</button>
                             <button type="button" class="theme-btn" data-t="winter-fun" onclick="applySiteTheme('winter-fun')">Winter Fun</button>
                             <button type="button" class="theme-btn" data-t="cyber-neon" onclick="applySiteTheme('cyber-neon')">Cyber Neon</button>
-                            <button type="button" class="theme-btn" data-t="midnight-gold" onclick="applySiteTheme('midnight-gold')">Midnight Gold</button>
+                            <button type="button" class="theme-btn" data-t="midnight-gold" onclick="applySiteTheme('midnight-gold')">Midnight Gold 👑</button>
                         </div>
                     </div>
 
@@ -194,7 +188,7 @@
                             <button type="button" class="btn-ghost" onclick="applyPresetFont('mono')">JetBrains Mono</button>
                             <button type="button" class="btn-ghost" onclick="applyPresetFont('serif')">Playfair</button>
                             <label class="btn-ghost" style="cursor:pointer">
-                                Свой шрифт
+                                Свой шрифт 👑
                                 <input type="file" accept=".ttf,.otf,.woff,.woff2" style="display:none" onchange="uploadCustomFont(event)">
                             </label>
                         </div>
@@ -205,14 +199,12 @@
                         <div class="card-label">Фон переписки</div>
                         <div id="wall-presets" class="wall-grid" style="margin-bottom:10px"></div>
                         <label class="btn-ghost" style="display:inline-block;cursor:pointer">
-                            Загрузить свои обои
+                            Загрузить свои обои 👑
                             <input type="file" accept="image/*" style="display:none" onchange="uploadWallpaper(event)">
                         </label>
                     </div>
                 </div>
             </section>
-
-            <!-- ВКЛАДКА: ПРОФИЛЬ -->
             <section id="view-profile" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Профиль</h2>
@@ -220,7 +212,7 @@
                 <div class="scroll-area custom-pad">
                     <div class="tg-profile-card">
                         <div class="tg-cover"></div>
-                        <label class="hero-ava-wrap" title="Сменить аватар">
+                        <label class="hero-ava-wrap" title="Сменить аватар (GIF для Premium)">
                             <div id="prof-ava" class="ava big">U</div>
                             <span class="online-dot-lg" title="В сети"></span>
                             <span class="ava-cam">📷</span>
@@ -231,6 +223,41 @@
                         <div id="prof-id-line" class="prof-id-line">ID: 00000000</div>
                         <div class="prof-quick-actions">
                             <button type="button" class="prof-pill-btn" onclick="copyMyProfileLink()">🔗 Моя ссылка</button>
+                        </div>
+                    </div>
+
+                    <button type="button" id="premium-open-btn" class="btn-premium-banner" onclick="openPremiumModal()">
+                        <span id="prem-btn-label">👑 iChat Premium — открыть возможности</span>
+                        <span>›</span>
+                    </button>
+
+                    <div id="prem-settings-card" class="card-block tg-settings-group" style="display:none;border-color:rgba(251,191,36,0.45)">
+                        <div class="card-label" style="color:#fbbf24">👑 Настройки iChat Premium</div>
+                        <div class="tg-field">
+                            <label>Градиентный цвет ника</label>
+                            <div class="row-btns" id="prem-color-btns">
+                                <button type="button" class="btn-ghost" data-col="" onclick="setPremColor('')">Обычный</button>
+                                <button type="button" class="btn-ghost" data-col="gold" onclick="setPremColor('gold')">Золото</button>
+                                <button type="button" class="btn-ghost" data-col="cyber" onclick="setPremColor('cyber')">Кибер</button>
+                                <button type="button" class="btn-ghost" data-col="emerald" onclick="setPremColor('emerald')">Изумруд</button>
+                                <button type="button" class="btn-ghost" data-col="ruby" onclick="setPremColor('ruby')">Рубин</button>
+                            </div>
+                        </div>
+                        <div class="tg-field">
+                            <label>Статус-эмодзи возле имени</label>
+                            <div class="row-btns" id="prem-emoji-btns">
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('')">Нет</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('👑')">👑</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('💎')">💎</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🔥')">🔥</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🚀')">🚀</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('⚡')">⚡</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🎄')">🎄</button>
+                            </div>
+                        </div>
+                        <div class="custom-color-row">
+                            <span>Режим «Невидимка» (скрыть «печатает...»)</span>
+                            <button type="button" id="stealth-toggle-btn" class="btn-ghost" onclick="toggleStealthMode()">Выкл</button>
                         </div>
                     </div>
 
@@ -250,7 +277,6 @@
                         <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить изменения</button>
                     </div>
 
-                    <!-- Админ-панель перенесена в нижнюю часть профиля -->
                     <button type="button" id="admin-open-btn" class="btn-admin-panel" style="display:none" onclick="openAdminModal()">
                         <span>🛡️ Центр управления (Админ-панель)</span>
                         <span>›</span>
@@ -260,102 +286,84 @@
                 </div>
             </section>
         </aside>
-        <!-- ПРАВАЯ КОЛОНКА: ОКНО ПЕРЕПИСКИ -->
-        <main class="chat-stage">
-            <div id="empty-pane" class="stage-empty">
-                <div class="empty-pill">Выберите чат слева, чтобы начать общение</div>
-            </div>
-
-            <div id="conv-pane" class="conv-wrap" style="display:none">
-                <header class="stage-header">
-                    <div class="head-user" onclick="openChatInfo()">
-                        <button type="button" class="icon-btn mobile-only" onclick="event.stopPropagation(); closeChat()" aria-label="Назад">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
-                        </button>
-                        <div id="chat-ava" class="ava"></div>
-                        <div>
-                            <div id="chat-title" class="head-title">Чат</div>
-                            <div id="chat-sub" class="head-sub">в сети</div>
-                        </div>
-                    </div>
-                    <button type="button" class="icon-btn" title="Инфо о чате" onclick="openChatInfo()">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                    </button>
+            <section id="view-profile" class="tab-view" style="display:none">
+                <header class="top-bar">
+                    <h2>Профиль</h2>
                 </header>
-
-                <div id="global-pin" class="global-pin" style="display:none">
-                    <span>📌 Общий чат iChat 2027 — соблюдайте правила общения</span>
-                </div>
-
-                <div id="msg-scroll" class="msg-scroll">
-                    <button type="button" id="load-more-btn" class="btn-ghost center-btn" style="display:none" onclick="loadOlder()">Загрузить ранние сообщения</button>
-                    <div id="msg-list" class="msg-list"></div>
-                </div>
-
-                <div id="frozen-banner" class="frozen-banner" style="display:none">Ваш аккаунт заморожен администратором</div>
-
-                <div id="emoji-pop" class="emoji-pop" style="display:none"></div>
-
-                <form id="composer" class="composer-box" onsubmit="sendMessage(event)">
-                    <div id="ctx-bar" class="reply-preview" style="display:none">
-                        <span id="ctx-text"></span>
-                        <button type="button" class="btn-ghost" onclick="cancelCtx()">✕</button>
-                    </div>
-
-                    <div id="attach-bar" class="reply-preview" style="display:none">
-                        <span id="attach-name"></span>
-                        <button type="button" class="btn-ghost" onclick="clearAttach()">✕</button>
-                    </div>
-
-                    <div id="voice-rec-bar" class="voice-rec-bar" style="display:none">
-                        <div class="voice-rec-left">
-                            <span class="rec-dot"></span>
-                            <span id="voice-rec-timer">0:00</span>
-                            <span class="voice-rec-hint">Идёт запись...</span>
-                        </div>
-                        <div style="display:flex;align-items:center;gap:8px">
-                            <button type="button" class="voice-cancel-btn" onclick="cancelVoiceRecord()">Отмена</button>
-                            <button type="button" class="send-circle" onclick="toggleVoiceRecord()" title="Отправить ГС">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div id="composer-row" class="composer-row">
-                        <label class="icon-btn" title="Прикрепить фото" style="cursor:pointer">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                            <input id="file-inp" type="file" accept="image/*" style="display:none" onchange="onFileSelect(event)">
+                <div class="scroll-area custom-pad">
+                    <div class="tg-profile-card">
+                        <div class="tg-cover"></div>
+                        <label class="hero-ava-wrap" title="Сменить аватар (GIF для Premium)">
+                            <div id="prof-ava" class="ava big">U</div>
+                            <span class="online-dot-lg" title="В сети"></span>
+                            <span class="ava-cam">📷</span>
+                            <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
                         </label>
-                        <button type="button" class="icon-btn" title="Эмодзи" onclick="toggleEmojiPicker()">☺</button>
-                        <input id="msg-inp" type="text" placeholder="Сообщение..." autocomplete="off" oninput="sendTypingEvent()">
-                        <button type="button" id="mic-btn" class="icon-btn mic-btn" title="Голосовое сообщение" onclick="toggleVoiceRecord()">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-                        </button>
-                        <button type="submit" id="send-btn" class="send-circle" aria-label="Отправить">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                        </button>
+                        <div id="prof-name-title" class="hero-name">Пользователь</div>
+                        <div id="prof-tag-sub" class="hero-tag">@username • в сети</div>
+                        <div id="prof-id-line" class="prof-id-line">ID: 00000000</div>
+                        <div class="prof-quick-actions">
+                            <button type="button" class="prof-pill-btn" onclick="copyMyProfileLink()">🔗 Моя ссылка</button>
+                        </div>
                     </div>
-                </form>
-            </div>
-        </main>
-    </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО -->
-    <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this)closeModal()">
-        <div class="modal-card">
-            <div class="modal-head">
-                <h3 id="modal-title">Окно</h3>
-                <button type="button" class="btn-ghost" onclick="closeModal()">✕</button>
-            </div>
-            <div id="modal-body"></div>
-        </div>
-    </div>
+                    <button type="button" id="premium-open-btn" class="btn-premium-banner" onclick="openPremiumModal()">
+                        <span id="prem-btn-label">👑 iChat Premium — открыть возможности</span>
+                        <span>›</span>
+                    </button>
 
-    <!-- ПРОСМОТР ФОТО (ЛАЙТБОКС) -->
-    <div id="lightbox" class="lightbox" style="display:none" onclick="this.style.display='none'">
-        <img id="lightbox-img" src="" alt="">
-    </div>
+                    <div id="prem-settings-card" class="card-block tg-settings-group" style="display:none;border-color:rgba(251,191,36,0.45)">
+                        <div class="card-label" style="color:#fbbf24">👑 Настройки iChat Premium</div>
+                        <div class="tg-field">
+                            <label>Градиентный цвет ника</label>
+                            <div class="row-btns" id="prem-color-btns">
+                                <button type="button" class="btn-ghost" data-col="" onclick="setPremColor('')">Обычный</button>
+                                <button type="button" class="btn-ghost" data-col="gold" onclick="setPremColor('gold')">Золото</button>
+                                <button type="button" class="btn-ghost" data-col="cyber" onclick="setPremColor('cyber')">Кибер</button>
+                                <button type="button" class="btn-ghost" data-col="emerald" onclick="setPremColor('emerald')">Изумруд</button>
+                                <button type="button" class="btn-ghost" data-col="ruby" onclick="setPremColor('ruby')">Рубин</button>
+                            </div>
+                        </div>
+                        <div class="tg-field">
+                            <label>Статус-эмодзи возле имени</label>
+                            <div class="row-btns" id="prem-emoji-btns">
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('')">Нет</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('👑')">👑</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('💎')">💎</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🔥')">🔥</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🚀')">🚀</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('⚡')">⚡</button>
+                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🎄')">🎄</button>
+                            </div>
+                        </div>
+                        <div class="custom-color-row">
+                            <span>Режим «Невидимка» (скрыть «печатает...»)</span>
+                            <button type="button" id="stealth-toggle-btn" class="btn-ghost" onclick="toggleStealthMode()">Выкл</button>
+                        </div>
+                    </div>
 
-    <script src="/static/app.js?v=3.6"></script>
-</body>
-</html>
+                    <div class="card-block tg-settings-group">
+                        <div class="tg-field">
+                            <label>Отображаемое имя</label>
+                            <input id="edit-display" type="text" placeholder="Имя">
+                        </div>
+                        <div class="tg-field">
+                            <label>Юзернейм</label>
+                            <input id="edit-username" type="text" placeholder="username">
+                        </div>
+                        <div class="tg-field">
+                            <label>О себе</label>
+                            <input id="edit-bio" type="text" placeholder="Статус или пара слов о себе">
+                        </div>
+                        <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить изменения</button>
+                    </div>
+
+                    <button type="button" id="admin-open-btn" class="btn-admin-panel" style="display:none" onclick="openAdminModal()">
+                        <span>🛡️ Центр управления (Админ-панель)</span>
+                        <span>›</span>
+                    </button>
+
+                    <button type="button" class="btn-danger-full" onclick="logout()">Выйти из аккаунта</button>
+                </div>
+            </section>
+        </aside>
