@@ -278,6 +278,15 @@ async def pin_message(chat_id: int, data: PinIn, user: dict = Depends(active_use
     await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
+@router.delete("/chats/{chat_id}/messages")
+async def clear_chat_history(chat_id: int, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    _require_chat_manager(chat, user)
+    await db.pool.execute("DELETE FROM messages WHERE chat_id = $1", chat_id)
+    await db.pool.execute("UPDATE chats SET pinned_message_id = NULL WHERE id = $1", chat_id)
+    await fanout(chat["type"], chat_id, {"type": "chat_cleared", "chat_id": chat_id})
+    return {"status": "ok"}
+
 @router.post("/chats/{chat_id}/members/{member_id}/role")
 async def set_member_role(chat_id: int, member_id: int, data: MemberRoleIn, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
@@ -400,7 +409,6 @@ async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_u
         raise HTTPException(429, "Слишком быстро, подождите секунду")
     chat = await require_member(chat_id, user["id"])
 
-    # В каналы (включая Главный канал iChat Official) могут публиковать только владелец и админы
     if bool(chat["is_channel"]) or chat["type"] == "global":
         if not _can_manage_chat(chat, user):
             raise HTTPException(403, "Публиковать посты в канале может только владелец или администратор")
