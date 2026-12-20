@@ -388,3 +388,157 @@ input:focus, textarea:focus { border-color: var(--accent); }
     .modal-bg { padding: 0; align-items: flex-end; }
     .modal-card { max-width: 100% !important; border-radius: 22px 22px 0 0; max-height: 88dvh; padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
 }
+/* ==================== ОБНОВЛЕНИЕ v3.2.1: ЛЕСНАЯ ТЕМА И TELEGRAM-ГС ==================== */
+
+/* 1. Новая тема: Хвойный лес (Forest Mist) */
+[data-theme="forest-mist"] {
+    --bg: #07130e;
+    --panel: rgba(11, 28, 21, 0.78);
+    --surface: rgba(20, 48, 36, 0.72);
+    --surface-hover: rgba(28, 66, 50, 0.85);
+    --border: rgba(110, 231, 183, 0.22);
+    --text: #ecfdf5;
+    --subtext: #86efac;
+    --accent: #34d399;
+    --accent-ink: #022c22;
+    --gold: #fcd34d;
+    --chat-wall:
+        radial-gradient(ellipse at 50% 0%, rgba(52, 211, 153, 0.18) 0%, transparent 60%),
+        radial-gradient(circle at 15% 85%, rgba(6, 78, 59, 0.65) 0%, transparent 55%),
+        radial-gradient(circle at 85% 75%, rgba(16, 185, 129, 0.15) 0%, transparent 50%),
+        linear-gradient(180deg, #06120d 0%, #0a1f16 55%, #040d09 100%);
+}
+
+[data-theme="forest-mist"] .nav-rail,
+[data-theme="forest-mist"] .left-column,
+[data-theme="forest-mist"] .stage-header,
+[data-theme="forest-mist"] .composer-box,
+[data-theme="forest-mist"] .card-block,
+[data-theme="forest-mist"] .auth-card,
+[data-theme="forest-mist"] .modal-card {
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    box-shadow: inset 0 1px 0 rgba(167, 243, 208, 0.14), 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+/* Силуэт хвойного леса на фоне окна переписки */
+[data-theme="forest-mist"] .chat-stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.28;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://w3.org' viewBox='0 0 1200 320' preserveAspectRatio='none'%3E%3Cpath fill='%23030a07' d='M0,320 L0,250 L35,190 L65,245 L105,155 L145,235 L180,175 L220,250 L265,130 L315,240 L355,165 L400,245 L450,120 L505,235 L545,170 L590,250 L640,140 L690,240 L735,160 L785,245 L835,115 L890,235 L935,175 L980,250 L1030,135 L1085,240 L1130,165 L1175,245 L1200,200 L1200,320 Z'/%3E%3Cpath fill='%23061710' d='M0,320 L0,275 L50,215 L95,270 L145,195 L195,265 L245,210 L295,275 L350,185 L405,270 L460,205 L515,275 L575,190 L630,270 L685,215 L740,275 L800,180 L855,270 L910,205 L965,275 L1025,195 L1080,270 L1140,210 L1200,260 L1200,320 Z'/%3E%3C/svg%3E");
+    background-repeat: repeat-x;
+    background-position: bottom center;
+    background-size: 900px 260px;
+}
+
+[data-theme="forest-mist"] .msg-row.out .bubble {
+    background: color-mix(in srgb, var(--accent) 26%, rgba(10, 32, 23, 0.82));
+    border-color: rgba(52, 211, 153, 0.42);
+}
+
+/* 2. Панель записи голосового сообщения как в Telegram */
+.voice-rec-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid rgba(255, 92, 119, 0.35);
+    border-radius: 22px;
+    width: 100%;
+}
+.voice-rec-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+}
+.rec-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--danger);
+    animation: pulse-rec 1s infinite;
+}
+.voice-rec-hint {
+    font-size: 12.5px;
+    color: var(--subtext);
+    font-weight: 500;
+}
+.voice-cancel-btn {
+    color: var(--danger);
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: rgba(255, 92, 119, 0.12);
+}
+.voice-cancel-btn:hover {
+    background: rgba(255, 92, 119, 0.22);
+}
+
+/* 3. Кастомный Telegram-плеер для голосовых сообщений */
+.tg-voice-box {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 220px;
+    max-width: 280px;
+    padding: 4px 2px;
+}
+.tg-voice-play {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    font-size: 14px;
+    font-weight: 800;
+    transition: transform 0.12s ease;
+}
+.tg-voice-play:active {
+    transform: scale(0.92);
+}
+.tg-voice-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+.tg-voice-wave {
+    display: flex;
+    align-items: center;
+    gap: 2.5px;
+    height: 22px;
+    cursor: pointer;
+}
+.tg-voice-bar {
+    flex: 1;
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 2px;
+    min-width: 3px;
+    transition: background-color 0.15s ease;
+}
+.tg-voice-bar.played {
+    background: var(--accent);
+}
+.tg-voice-time {
+    font-size: 11px;
+    color: var(--subtext);
+    font-variant-numeric: tabular-nums;
+}
+
+/* 4. Ускорение рендера и плавность скролла */
+.chat-item, .bubble, .dock-item, .theme-btn {
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
