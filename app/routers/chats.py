@@ -1,8 +1,10 @@
-"""Чаты (общий, личные, группы), сообщения, статусы прочтения, реакции и iChat Premium."""
-from fastapi import APIRouter, Depends, HTTPException, Query
+"""Каналы (включая Главный канал), группы как в Telegram, ЛС, закрепление и реакции (iChat 1.0)."""
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from .. import db
+from .. import db, storage
 from ..chat_utils import (
     MESSAGE_SELECT, chat_list, fanout, fetch_message, member_ids, msg_out, require_member,
 )
@@ -16,41 +18,42 @@ BASE_REACTIONS = {"🎄", "❤️", "🔥", "🥂", "😂", "👍", "❄️", "�
 PREMIUM_REACTIONS = {"👑", "💎", "🚀", "⚡", "🤯", "💯"}
 ALLOWED_REACTIONS = BASE_REACTIONS | PREMIUM_REACTIONS
 
-
 class DmIn(BaseModel):
     username: str = Field(max_length=64)
 
-
 class GroupIn(BaseModel):
     title: str = Field(min_length=1, max_length=60)
+    description: str = Field("", max_length=250)
+    username: str = Field("", max_length=40)
+    is_channel: bool = False
     usernames: list[str] = Field(default_factory=list, max_length=50)
 
+class GroupUpdateIn(BaseModel):
+    title: str | None = Field(None, min_length=1, max_length=60)
+    description: str | None = Field(None, max_length=250)
+
+class MemberRoleIn(BaseModel):
+    role: Literal["member", "admin"]
+
+class PinIn(BaseModel):
+    message_id: int | None = None
 
 class MembersIn(BaseModel):
     usernames: list[str] = Field(min_length=1, max_length=50)
-
-
-class RenameIn(BaseModel):
-    title: str = Field(min_length=1, max_length=60)
-
 
 class SendIn(BaseModel):
     text: str = Field("", max_length=8000)
     image_url: str = Field("", max_length=1000)
     reply_to_id: int | None = None
 
-
 class EditIn(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
-
 
 class ReadIn(BaseModel):
     message_id: int
 
-
 class ReactIn(BaseModel):
     emoji: str = Field(max_length=16)
-
 
 async def _usernames_to_ids(usernames: list[str], exclude: int) -> list[int]:
     clean = list({u.strip().lower().lstrip("@") for u in usernames if u.strip()})
@@ -62,13 +65,16 @@ async def _usernames_to_ids(usernames: list[str], exclude: int) -> list[int]:
     )
     return [r["id"] for r in rows]
 
+def _can_manage_chat(chat, user: dict) -> bool:
+    if chat["type"] == "global":
+        return user["username"].lower() == "ichat" or user["role"] == "admin"
+    return chat["member_role"] in ("owner", "admin")
 
-def _require_group_manager(chat) -> None:
-    if chat["type"] != "group":
-        raise HTTPException(400, "Это действие доступно только в группах")
-    if chat["member_role"] not in ("owner", "admin"):
-        raise HTTPException(403, "Нужны права владельца или администратора группы")
-
+def _require_chat_manager(chat, user: dict) -> None:
+    if chat["type"] == "dm":
+        raise HTTPException(400, "Это действие недоступно в личных сообщениях")
+    if not _can_manage_chat(chat, user):
+        raise HTTPException(403, "Нужны права владельца или администратора")
 
 async def _enrich_chat(item: dict, viewer_id: int) -> dict:
     cid = item["id"]
@@ -89,12 +95,44 @@ async def _enrich_chat(item: dict, viewer_id: int) -> dict:
     item["peer_last_read_id"] = max(others_read) if others_read else 0
     return item
 
-
 @router.get("/chats")
 async def list_chats(user: dict = Depends(current_user)):
     items = await chat_list(user["id"])
     return [await _enrich_chat(dict(c), user["id"]) for c in items]
 
+@router.get("/channels/search")
+async def search_channels(q: str = "", user: dict = Depends(current_user)):
+    query = q.strip().lstrip("@").lower()[:64]
+    if not query:
+        return []
+    pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    rows = await db.pool.fetch(
+        """SELECT c.id, c.type, c.title, c.avatar_url, COALESCE(c.description, '') AS description,
+                  c.username, COALESCE(c.is_channel, FALSE) AS is_channel,
+                  (SELECT count(*)::int FROM chat_members WHERE chat_id = c.id) AS member_count,
+                  EXISTS(SELECT 1 FROM chat_members WHERE chat_id = c.id AND user_id = $2) AS joined
+           FROM chats c
+           WHERE c.type = 'group' AND c.username IS NOT NULL AND c.username <> ''
+             AND (lower(c.username) LIKE $1 OR lower(c.title) LIKE $1)
+           ORDER BY member_count DESC LIMIT 15""",
+        pattern, user["id"],
+    )
+    return [dict(r) for r in rows]
+
+@router.post("/chats/{chat_id}/join")
+async def join_public_chat(chat_id: int, user: dict = Depends(active_user)):
+    chat = await db.pool.fetchrow("SELECT id, type, username FROM chats WHERE id = $1", chat_id)
+    if not chat or chat["type"] != "group" or not chat["username"]:
+        raise HTTPException(404, "Публичный канал или группа не найдены")
+    await db.pool.execute(
+        """INSERT INTO chat_members (chat_id, user_id, role, last_read_message_id)
+           VALUES ($1, $2, 'member', COALESCE((SELECT max(id) FROM messages WHERE chat_id = $1), 0))
+           ON CONFLICT DO NOTHING""",
+        chat_id, user["id"],
+    )
+    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    items = await chat_list(user["id"], chat_id)
+    return await _enrich_chat(dict(items[0]), user["id"])
 
 @router.post("/chats/dm")
 async def open_dm(data: DmIn, user: dict = Depends(active_user)):
@@ -127,15 +165,24 @@ async def open_dm(data: DmIn, user: dict = Depends(active_user)):
     items = await chat_list(user["id"], chat_id)
     return await _enrich_chat(dict(items[0]), user["id"])
 
-
 @router.post("/chats/group")
 async def create_group(data: GroupIn, user: dict = Depends(active_user)):
     ids = await _usernames_to_ids(data.usernames, user["id"])
+    clean_un = data.username.strip().lower().lstrip("@")
+    if clean_un:
+        exists = await db.pool.fetchval(
+            "SELECT 1 FROM chats WHERE lower(username) = $1 UNION SELECT 1 FROM users WHERE lower(username) = $1",
+            clean_un,
+        )
+        if exists:
+            raise HTTPException(409, "Этот @username уже занят")
+
     async with db.pool.acquire() as conn:
         async with conn.transaction():
             chat_id = await conn.fetchval(
-                "INSERT INTO chats (type, title, created_by) VALUES ('group', $1, $2) RETURNING id",
-                data.title.strip(), user["id"],
+                """INSERT INTO chats (type, title, description, username, is_channel, created_by)
+                   VALUES ('group', $1, $2, $3, $4, $5) RETURNING id""",
+                data.title.strip(), data.description.strip(), clean_un or None, data.is_channel, user["id"],
             )
             await conn.execute(
                 "INSERT INTO chat_members (chat_id, user_id, role) VALUES ($1, $2, 'owner')", chat_id, user["id"]
@@ -181,7 +228,8 @@ async def chat_info(chat_id: int, user: dict = Depends(current_user)):
                       COALESCE(u.name_color, '') AS name_color, COALESCE(u.status_emoji, '') AS status_emoji,
                       cm.role, cm.last_read_message_id
                FROM chat_members cm JOIN users u ON u.id = cm.user_id
-               WHERE cm.chat_id = $1 ORDER BY cm.joined_at""",
+               WHERE cm.chat_id = $1
+               ORDER BY (cm.role = 'owner') DESC, (cm.role = 'admin') DESC, cm.joined_at""",
             chat_id,
         )
         for r in rows:
@@ -196,25 +244,58 @@ async def chat_info(chat_id: int, user: dict = Depends(current_user)):
             members.append(m)
     return {**info, "members": members}
 
-
 @router.patch("/chats/{chat_id}")
-async def rename_group(chat_id: int, data: RenameIn, user: dict = Depends(active_user)):
+async def update_chat_meta(chat_id: int, data: GroupUpdateIn, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
-    is_super_or_admin = user["role"] == "admin" or user["username"].lower() == "ichat"
-    if chat["type"] == "global":
-        if not is_super_or_admin:
-            raise HTTPException(403, "Изменять общий чат может только администратор")
-    else:
-        _require_group_manager(chat)
-    await db.pool.execute("UPDATE chats SET title = $2 WHERE id = $1", chat_id, data.title.strip())
+    _require_chat_manager(chat, user)
+    title = data.title.strip() if data.title is not None else chat["title"]
+    desc = data.description.strip() if data.description is not None else chat["description"]
+    await db.pool.execute("UPDATE chats SET title = $2, description = $3 WHERE id = $1", chat_id, title, desc)
     await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
+@router.post("/chats/{chat_id}/avatar")
+async def upload_chat_avatar(chat_id: int, file: UploadFile = File(...), user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    _require_chat_manager(chat, user)
+    url = await storage.save_upload(file, "avatars")
+    old = await db.pool.fetchval("SELECT avatar_url FROM chats WHERE id = $1", chat_id)
+    await db.pool.execute("UPDATE chats SET avatar_url = $2 WHERE id = $1", chat_id, url)
+    await storage.delete_file(old)
+    await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"avatar_url": url}
+
+@router.post("/chats/{chat_id}/pin")
+async def pin_message(chat_id: int, data: PinIn, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    if chat["type"] != "dm":
+        _require_chat_manager(chat, user)
+    if data.message_id is not None:
+        exists = await db.pool.fetchval("SELECT 1 FROM messages WHERE id = $1 AND chat_id = $2", data.message_id, chat_id)
+        if not exists:
+            raise HTTPException(404, "Сообщение не найдено")
+    await db.pool.execute("UPDATE chats SET pinned_message_id = $2 WHERE id = $1", chat_id, data.message_id)
+    await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"status": "ok"}
+
+@router.post("/chats/{chat_id}/members/{member_id}/role")
+async def set_member_role(chat_id: int, member_id: int, data: MemberRoleIn, user: dict = Depends(active_user)):
+    chat = await require_member(chat_id, user["id"])
+    if chat["type"] != "group" or chat["member_role"] != "owner":
+        raise HTTPException(403, "Назначать администраторов может только владелец")
+    if member_id == user["id"]:
+        raise HTTPException(400, "Нельзя изменить свою роль")
+    await db.pool.execute(
+        "UPDATE chat_members SET role = $3 WHERE chat_id = $1 AND user_id = $2",
+        chat_id, member_id, data.role,
+    )
+    await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
+    return {"status": "ok"}
 
 @router.post("/chats/{chat_id}/members")
 async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
-    _require_group_manager(chat)
+    _require_chat_manager(chat, user)
     ids = await _usernames_to_ids(data.usernames, user["id"])
     if not ids:
         return {"added": 0}
@@ -231,12 +312,11 @@ async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active
         await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"added": len(added)}
 
-
 @router.delete("/chats/{chat_id}/members/me")
 async def leave_group(chat_id: int, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
     if chat["type"] != "group":
-        raise HTTPException(400, "Выйти можно только из группы")
+        raise HTTPException(400, "Выйти можно только из группы или канала")
     async with db.pool.acquire() as conn:
         async with conn.transaction():
             await conn.execute("DELETE FROM chat_members WHERE chat_id = $1 AND user_id = $2", chat_id, user["id"])
@@ -254,11 +334,10 @@ async def leave_group(chat_id: int, user: dict = Depends(active_user)):
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
-
 @router.delete("/chats/{chat_id}/members/{member_id}")
 async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
-    _require_group_manager(chat)
+    _require_chat_manager(chat, user)
     target = await db.pool.fetchval(
         "SELECT role FROM chat_members WHERE chat_id = $1 AND user_id = $2", chat_id, member_id
     )
@@ -270,8 +349,6 @@ async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_
     await manager.send_users([member_id], {"type": "chat_removed", "chat_id": chat_id})
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
-
-
 @router.get("/chats/{chat_id}/messages")
 async def history(
     chat_id: int,
@@ -315,12 +392,19 @@ async def history(
         "has_more": len(rows) > limit,
         "peer_last_read_id": peer_read,
     }
+
 @router.post("/chats/{chat_id}/messages")
 async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_user)):
     is_prem = check_is_premium(user)
     if not limits.allow(f"send:{user['id']}", 20 if is_prem else 10, 5):
         raise HTTPException(429, "Слишком быстро, подождите секунду")
     chat = await require_member(chat_id, user["id"])
+
+    # В каналы (включая Главный канал iChat Official) могут публиковать только владелец и админы
+    if bool(chat["is_channel"]) or chat["type"] == "global":
+        if not _can_manage_chat(chat, user):
+            raise HTTPException(403, "Публиковать посты в канале может только владелец или администратор")
+
     text = data.text.strip()
     image = data.image_url.strip()
     if not is_prem and len(text) > 4000:
@@ -350,7 +434,6 @@ async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_u
     await fanout(chat["type"], chat_id, {"type": "message_new", "message": message})
     return message
 
-
 @router.patch("/messages/{message_id}")
 async def edit_message(message_id: int, data: EditIn, user: dict = Depends(active_user)):
     is_prem = check_is_premium(user)
@@ -375,7 +458,6 @@ async def edit_message(message_id: int, data: EditIn, user: dict = Depends(activ
     await fanout(row["type"], row["chat_id"], {"type": "message_edited", "message": message})
     return message
 
-
 @router.delete("/messages/{message_id}")
 async def delete_message(message_id: int, user: dict = Depends(active_user)):
     row = await db.pool.fetchrow(
@@ -398,7 +480,6 @@ async def delete_message(message_id: int, user: dict = Depends(active_user)):
     await fanout(row["type"], row["chat_id"], {"type": "message_deleted", "chat_id": row["chat_id"], "id": message_id})
     return {"status": "ok"}
 
-
 @router.post("/chats/{chat_id}/read")
 async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_user)):
     chat = await require_member(chat_id, user["id"])
@@ -418,7 +499,6 @@ async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_use
             {"type": "read", "chat_id": chat_id, "user_id": user["id"], "message_id": upto},
         )
     return {"status": "ok"}
-
 
 @router.post("/messages/{message_id}/react")
 async def react_message(message_id: int, data: ReactIn, user: dict = Depends(active_user)):
