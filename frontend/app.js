@@ -1878,3 +1878,59 @@ function initMobileUX() {
         if (sx < 65 && dx > 85 && dy < 60) closeChat();
     }, { passive: true });
 }
+/* ==================== ОЧИСТКА ИСТОРИИ КАНАЛА И ГРУППЫ (iChat 1.0) ==================== */
+async function clearChatMessagesAdmin(chatId) {
+    if (!confirm("Удалить ВСЕ сообщения из этого канала/чата безвозвратно?")) return;
+    try {
+        await api("DELETE", `/api/chats/${chatId}/messages`);
+        messages = new Array();
+        localStorage.removeItem(CACHE_PREFIX + "msgs_" + chatId);
+        renderMessages(false);
+        await loadChats();
+        closeModal();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+const _origOpenChatInfoClear = openChatInfo;
+openChatInfo = async function() {
+    await _origOpenChatInfoClear();
+    if (!activeChatId) return;
+    const chat = chats.find(c => c.id === activeChatId);
+    if (!chat || chat.type === "dm" || !canManageChat(chat)) return;
+
+    const saveBtn = document.querySelector("#modal-body .admin-card button.btn-accent");
+    if (saveBtn && !document.getElementById("clear-chat-history-btn")) {
+        const clrBtn = document.createElement("button");
+        clrBtn.id = "clear-chat-history-btn";
+        clrBtn.type = "button";
+        clrBtn.className = "btn-ghost";
+        clrBtn.style.color = "var(--danger)";
+        clrBtn.textContent = "🧹 Очистить все сообщения";
+        clrBtn.onclick = () => clearChatMessagesAdmin(chat.id);
+        saveBtn.insertAdjacentElement("afterend", clrBtn);
+    }
+};
+
+const _origConnectWSClear = connectWS;
+connectWS = function() {
+    _origConnectWSClear();
+    if (!ws || ws._clearHooked) return;
+    ws._clearHooked = true;
+    const prevOnMsg = ws.onmessage;
+    ws.onmessage = async function(e) {
+        let ev = null;
+        try { ev = JSON.parse(e.data); } catch {}
+        if (ev && ev.type === "chat_cleared") {
+            localStorage.removeItem(CACHE_PREFIX + "msgs_" + ev.chat_id);
+            if (ev.chat_id === activeChatId) {
+                messages = new Array();
+                renderMessages(false);
+            }
+            loadChats();
+            return;
+        }
+        if (prevOnMsg) await prevOnMsg.call(this, e);
+    };
+};
