@@ -1966,7 +1966,7 @@ async function buyPremiumInTelegram() {
     try {
         await api("POST", "/api/premium/notify-buy", { plan: selectedPremPlan });
     } catch {}
-    window.open(`https://t.me{tgText}`, "_blank", "noopener");
+    window.open(`https://t.me/idkWOmaaan`, "_blank", "noopener");
 }
 
 async function redeemPromoCode() {
