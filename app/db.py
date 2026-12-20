@@ -30,7 +30,7 @@ async def init() -> None:
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
     async with pool.acquire() as conn:
         await conn.execute("SELECT pg_advisory_lock(7000)")
-               try:
+        try:
             await conn.execute(schema)
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS public_id BIGINT")
