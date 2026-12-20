@@ -194,7 +194,6 @@ async def rename_group(chat_id: int, data: RenameIn, user: dict = Depends(active
     await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
-
 @router.post("/chats/{chat_id}/members")
 async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
@@ -214,7 +213,6 @@ async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active
         await manager.send_users(added, {"type": "chat_new", "chat_id": chat_id})
         await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"added": len(added)}
-
 
 @router.delete("/chats/{chat_id}/members/me")
 async def leave_group(chat_id: int, user: dict = Depends(active_user)):
@@ -238,7 +236,6 @@ async def leave_group(chat_id: int, user: dict = Depends(active_user)):
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
-
 @router.delete("/chats/{chat_id}/members/{member_id}")
 async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
@@ -255,7 +252,6 @@ async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
-
 @router.get("/chats/{chat_id}/messages")
 async def history(
     chat_id: int,
@@ -268,6 +264,25 @@ async def history(
         MESSAGE_SELECT + " WHERE m.chat_id = $1 AND ($2::bigint IS NULL OR m.id < $2) ORDER BY m.id DESC LIMIT $3",
         chat_id, before, limit + 1,
     )
+    msgs = [msg_out(r) for r in reversed(rows[:limit])]
+    if msgs:
+        msg_ids = [m["id"] for m in msgs]
+        r_rows = await db.pool.fetch(
+            "SELECT message_id, user_id, emoji FROM message_reactions WHERE message_id = ANY($1::bigint[])",
+            msg_ids,
+        )
+        by_msg: dict[int, dict[str, int]] = {}
+        my_by_msg: dict[int, str] = {}
+        for rr in r_rows:
+            mid = rr["message_id"]
+            em = rr["emoji"]
+            by_msg.setdefault(mid, {})[em] = by_msg.get(mid, {}).get(em, 0) + 1
+            if rr["user_id"] == user["id"]:
+                my_by_msg[mid] = em
+        for m in msgs:
+            m["_reactions"] = by_msg.get(m["id"], {})
+            m["_my_reaction"] = my_by_msg.get(m["id"])
+
     peer_read = 0
     if chat["type"] != "global":
         val = await db.pool.fetchval(
@@ -276,12 +291,10 @@ async def history(
         )
         peer_read = val or 0
     return {
-        "messages": [msg_out(r) for r in reversed(rows[:limit])],
+        "messages": msgs,
         "has_more": len(rows) > limit,
         "peer_last_read_id": peer_read,
     }
-
-
 @router.post("/chats/{chat_id}/messages")
 async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_user)):
     if not limits.allow(f"send:{user['id']}", 10, 5):
@@ -314,7 +327,6 @@ async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_u
     await fanout(chat["type"], chat_id, {"type": "message_new", "message": message})
     return message
 
-
 @router.patch("/messages/{message_id}")
 async def edit_message(message_id: int, data: EditIn, user: dict = Depends(active_user)):
     row = await db.pool.fetchrow(
@@ -335,7 +347,6 @@ async def edit_message(message_id: int, data: EditIn, user: dict = Depends(activ
     message = await fetch_message(message_id)
     await fanout(row["type"], row["chat_id"], {"type": "message_edited", "message": message})
     return message
-
 
 @router.delete("/messages/{message_id}")
 async def delete_message(message_id: int, user: dict = Depends(active_user)):
@@ -359,7 +370,6 @@ async def delete_message(message_id: int, user: dict = Depends(active_user)):
     await fanout(row["type"], row["chat_id"], {"type": "message_deleted", "chat_id": row["chat_id"], "id": message_id})
     return {"status": "ok"}
 
-
 @router.post("/chats/{chat_id}/read")
 async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_user)):
     chat = await require_member(chat_id, user["id"])
@@ -380,7 +390,6 @@ async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_use
         )
     return {"status": "ok"}
 
-
 @router.post("/messages/{message_id}/react")
 async def react_message(message_id: int, data: ReactIn, user: dict = Depends(active_user)):
     emoji = data.emoji.strip()
@@ -393,9 +402,40 @@ async def react_message(message_id: int, data: ReactIn, user: dict = Depends(act
     if not row:
         raise HTTPException(404, "Сообщение не найдено")
     await require_member(row["chat_id"], user["id"])
+
+    async with db.pool.acquire() as conn:
+        existing = await conn.fetchval(
+            "SELECT emoji FROM message_reactions WHERE message_id = $1 AND user_id = $2",
+            message_id, user["id"],
+        )
+        if existing == emoji:
+            await conn.execute(
+                "DELETE FROM message_reactions WHERE message_id = $1 AND user_id = $2",
+                message_id, user["id"],
+            )
+            my_emoji = None
+        else:
+            await conn.execute(
+                """INSERT INTO message_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3)
+                   ON CONFLICT (message_id, user_id) DO UPDATE SET emoji = EXCLUDED.emoji""",
+                message_id, user["id"], emoji,
+            )
+            my_emoji = emoji
+
+        counts = await conn.fetch(
+            "SELECT emoji, count(*)::int AS cnt FROM message_reactions WHERE message_id = $1 GROUP BY emoji",
+            message_id,
+        )
+    reactions_map = {r["emoji"]: r["cnt"] for r in counts}
+
     await fanout(
         row["type"],
         row["chat_id"],
-        {"type": "message_react", "chat_id": row["chat_id"], "message_id": message_id, "user_id": user["id"], "emoji": emoji},
+        {
+            "type": "message_react",
+            "chat_id": row["chat_id"],
+            "message_id": message_id,
+            "reactions": reactions_map,
+        },
     )
-    return {"status": "ok"}
+    return {"status": "ok", "reactions": reactions_map, "my_reaction": my_emoji}
