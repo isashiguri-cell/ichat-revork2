@@ -8,13 +8,11 @@ from .config import settings
 
 pool: asyncpg.Pool = None  # type: ignore[assignment]
 
-
 def _clean_dsn(dsn: str) -> str:
     """Neon добавляет channel_binding=require, который asyncpg не понимает."""
     parts = urlsplit(dsn)
     query = [(k, v) for k, v in parse_qsl(parts.query) if k != "channel_binding"]
     return urlunsplit(parts._replace(query=urlencode(query)))
-
 
 async def init() -> None:
     global pool
@@ -43,9 +41,20 @@ async def init() -> None:
                 ALTER TABLE users
                 ALTER COLUMN public_id SET DEFAULT (10000000 + floor(random() * 89999999)::bigint)
             """)
-            await conn.execute(
-                "UPDATE users SET role = 'admin', status = 'active', verified = TRUE WHERE lower(username) = 'ichat'"
-            )
+
+            # Поля и таблицы для iChat Premium
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name_color TEXT NOT NULL DEFAULT ''")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status_emoji TEXT NOT NULL DEFAULT ''")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS stealth_mode BOOLEAN NOT NULL DEFAULT FALSE")
+
+            await conn.execute("""
+                UPDATE users
+                SET role = 'admin', status = 'active', verified = TRUE,
+                    premium_until = GREATEST(COALESCE(premium_until, '2099-01-01T00:00:00Z'::timestamptz), '2099-01-01T00:00:00Z'::timestamptz)
+                WHERE lower(username) = 'ichat'
+            """)
+
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS message_reactions (
                     message_id BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -54,9 +63,26 @@ async def init() -> None:
                     PRIMARY KEY (message_id, user_id)
                 )
             """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS promo_codes (
+                    code TEXT PRIMARY KEY,
+                    days INT NOT NULL DEFAULT 30,
+                    uses_left INT NOT NULL DEFAULT 1,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_stickers (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    image_url TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
         finally:
             await conn.execute("SELECT pg_advisory_unlock(7000)")
-
 
 async def close() -> None:
     if pool is not None:
