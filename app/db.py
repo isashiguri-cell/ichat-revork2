@@ -76,7 +76,7 @@ async def init() -> None:
                 WHERE lower(username) = 'ichat'
             """)
 
-            # Таблицы реакций, промокодов, стикеров и подарков
+            # Таблицы реакций, промокодов, активаций промокодов по IP, стикеров и подарков
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS message_reactions (
                     message_id BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -93,6 +93,20 @@ async def init() -> None:
                     uses_left INT NOT NULL DEFAULT 1,
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS promo_redemptions (
+                    code TEXT NOT NULL REFERENCES promo_codes(code) ON DELETE CASCADE,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    ip TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (code, user_id)
+                )
+            """)
+            await conn.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_promo_redemptions_code_ip
+                ON promo_redemptions (code, ip) WHERE ip <> ''
             """)
 
             await conn.execute("""
