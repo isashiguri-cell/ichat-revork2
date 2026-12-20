@@ -1071,3 +1071,106 @@ input:focus, textarea:focus { border-color: var(--accent); }
     color: var(--accent);
     margin-left: 4px;
 }
+/* ==================== ПЛЕЕР И ЗАПИСЬ ГОЛОСОВЫХ СООБЩЕНИЙ (TELEGRAM STYLE) ==================== */
+.voice-player {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 210px;
+    max-width: 270px;
+    padding: 4px 2px;
+}
+
+.vp-play-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: none;
+    background: var(--accent);
+    color: #09111e;
+    font-size: 14px;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease;
+}
+.msg-row.out .vp-play-btn {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0b101d;
+}
+.vp-play-btn:active {
+    transform: scale(0.92);
+}
+
+.vp-track {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.vp-bars {
+    display: flex;
+    align-items: center;
+    gap: 2.5px;
+    height: 24px;
+    cursor: pointer;
+}
+
+.vp-bar {
+    flex: 1;
+    min-width: 3px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.28);
+    transition: background-color 0.15s ease;
+}
+.vp-bar.played {
+    background: var(--accent);
+}
+.msg-row.out .vp-bar.played {
+    background: #ffffff;
+}
+
+.vp-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    opacity: 0.8;
+}
+
+.voice-rec-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    gap: 10px;
+}
+.voice-rec-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+}
+.rec-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--danger);
+    animation: recPulse 1s infinite;
+}
+@keyframes recPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.8); }
+}
+.voice-cancel-btn {
+    background: transparent;
+    border: none;
+    color: var(--danger);
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+}
