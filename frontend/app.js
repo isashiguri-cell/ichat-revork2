@@ -1270,3 +1270,306 @@ renderChatList = async function() {
         }
     });
 };
+/* ==================== ОБНОВЛЕНИЕ v3.2.1: MINECRAFT-ШРИФТ, СЖАТИЕ ФОТО И TELEGRAM-ГС ==================== */
+
+// 1. Встроенный шрифт Minecraft и поддержка лесной темы
+if (typeof PRESET_FONTS !== "undefined") {
+    PRESET_FONTS.minecraft = {
+        label: "Minecraft (Пиксельный)",
+        css: "'Press Start 2P', monospace"
+    };
+}
+
+const _origApplyPresetFont = applyPresetFont;
+applyPresetFont = function(key) {
+    _origApplyPresetFont(key);
+    if (key === "minecraft") {
+        document.documentElement.style.setProperty("--msg-size", "12px");
+        document.body.style.fontSize = "12px";
+        document.body.style.letterSpacing = "-0.3px";
+    } else {
+        document.documentElement.style.setProperty("--msg-size", "15px");
+        document.body.style.fontSize = "";
+        document.body.style.letterSpacing = "";
+    }
+};
+if (localStorage.getItem(CACHE_PREFIX + "font_preset") === "minecraft") {
+    applyPresetFont("minecraft");
+}
+
+const _origApplySiteTheme = applySiteTheme;
+applySiteTheme = function(themeName, resetOverrides = true) {
+    _origApplySiteTheme(themeName, resetOverrides);
+    if (themeName === "forest-mist") {
+        const meta = document.getElementById("meta-theme-color");
+        if (meta) meta.setAttribute("content", "#07130e");
+    }
+};
+
+// 2. Автосжатие тяжёлых картинок перед отправкой (защита от ошибки 413 Content Too Large)
+function compressImageFile(file, maxSide = 1440, quality = 0.84) {
+    return new Promise(resolve => {
+        if (!file || !file.type.startsWith("image/") || file.type === "image/gif" || file.size < 450 * 1024) {
+            return resolve(file);
+        }
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            let { width, height } = img;
+            if (width > maxSide || height > maxSide) {
+                if (width > height) {
+                    height = Math.round((height * maxSide) / width);
+                    width = maxSide;
+                } else {
+                    width = Math.round((width * maxSide) / height);
+                    height = maxSide;
+                }
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+            canvas.toBlob(blob => {
+                if (!blob || blob.size >= file.size) return resolve(file);
+                const cleanName = (file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg";
+                resolve(new File([blob], cleanName, { type: "image/jpeg" }));
+            }, "image/jpeg", quality);
+        };
+        img.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(file);
+        };
+        img.src = url;
+    });
+}
+
+const _origApi = api;
+api = async function(method, url, body = null, isForm = false) {
+    if (url === "/api/upload/image" && isForm && body instanceof FormData) {
+        const rawFile = body.get("file");
+        if (rawFile instanceof File) {
+            const compressed = await compressImageFile(rawFile);
+            body.set("file", compressed, compressed.name);
+        }
+    }
+    return _origApi(method, url, body, isForm);
+};
+
+// 3. Голосовые сообщения в стиле Telegram (таймер, отмена и кастомный волновой плеер)
+let mediaRecorder = null;
+let audioChunks = [];
+let isRecordingVoice = false;
+let voiceCanceled = false;
+let voiceTimerInterval = null;
+let voiceStartTime = 0;
+
+function formatAudioTime(sec) {
+    if (!isFinite(sec) || sec < 0) return "0:00";
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${s < 10 ? "0" : ""}${s}`;
+}
+
+function setRecordingUI(active) {
+    const recBar = document.getElementById("voice-rec-bar");
+    const compRow = document.getElementById("composer-row");
+    const timerEl = document.getElementById("voice-rec-timer");
+    if (recBar) recBar.style.display = active ? "flex" : "none";
+    if (compRow) compRow.style.display = active ? "none" : "flex";
+
+    clearInterval(voiceTimerInterval);
+    if (active) {
+        voiceStartTime = Date.now();
+        if (timerEl) timerEl.textContent = "0:00";
+        voiceTimerInterval = setInterval(() => {
+            const elapsed = Math.floor((Date.now() - voiceStartTime) / 1000);
+            if (timerEl) timerEl.textContent = formatAudioTime(elapsed);
+            if (elapsed >= 180) toggleVoiceRecord();
+        }, 250);
+    }
+}
+
+function cancelVoiceRecord() {
+    if (!isRecordingVoice || !mediaRecorder) return;
+    voiceCanceled = true;
+    isRecordingVoice = false;
+    setRecordingUI(false);
+    mediaRecorder.stop();
+}
+async function toggleVoiceRecord() {
+    if (!activeChatId) return;
+
+    if (isRecordingVoice && mediaRecorder) {
+        voiceCanceled = false;
+        isRecordingVoice = false;
+        setRecordingUI(false);
+        mediaRecorder.stop();
+        return;
+    }
+
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioChunks = [];
+        voiceCanceled = false;
+        const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+        mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+
+        mediaRecorder.ondataavailable = e => {
+            if (e.data && e.data.size > 0) audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = async () => {
+            stream.getTracks().forEach(t => t.stop());
+            if (voiceCanceled || !audioChunks.length) return;
+
+            const ext = (mediaRecorder.mimeType || "").includes("ogg") ? "ogg" : "webm";
+            const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+            if (blob.size < 600) return;
+
+            const targetChatId = activeChatId;
+            const tempId = "tmp_v_" + Date.now();
+            const localUrl = URL.createObjectURL(blob);
+
+            messages.push({
+                id: tempId, chat_id: targetChatId,
+                sender: { id: me.id, username: me.username, display_name: me.display_name, avatar_url: me.avatar_url },
+                text: "[voice]" + localUrl, image_url: "", reply_to: null,
+                created_at: new Date().toISOString(), edited_at: null, deleted: false, _pending: true
+            });
+            renderMessages(true);
+
+            try {
+                const fd = new FormData();
+                fd.append("file", blob, `voice_${Date.now()}.${ext}`);
+                const up = await _origApi("POST", "/api/upload/voice", fd, true);
+                const voiceUrl = up.voice_url;
+                if (!voiceUrl) throw new Error("Сервер не вернул ссылку на аудио");
+
+                const realMsg = await _origApi("POST", `/api/chats/${targetChatId}/messages`, {
+                    text: "[voice]" + voiceUrl, image_url: "", reply_to_id: null
+                });
+                URL.revokeObjectURL(localUrl);
+                const idx = messages.findIndex(m => m.id === tempId);
+                if (idx !== -1) {
+                    if (messages.some(m => m.id === realMsg.id)) messages.splice(idx, 1);
+                    else messages[idx] = realMsg;
+                }
+                CacheStore.saveChatMsgs(targetChatId, [realMsg]);
+                if (activeChatId === targetChatId) renderMessages(false);
+                loadChats();
+            } catch (err) {
+                URL.revokeObjectURL(localUrl);
+                messages = messages.filter(m => m.id !== tempId);
+                if (activeChatId === targetChatId) renderMessages(false);
+                alert("Ошибка отправки голосового: " + err.message);
+            }
+        };
+
+        mediaRecorder.start();
+        isRecordingVoice = true;
+        setRecordingUI(true);
+    } catch {
+        alert("Нет доступа к микрофону. Разрешите доступ в настройках браузера.");
+    }
+}
+
+function buildWaveBars(seedStr) {
+    let hash = 0;
+    for (let i = 0; i < seedStr.length; i++) hash = ((hash << 5) - hash) + seedStr.charCodeAt(i);
+    const bars = [];
+    for (let i = 0; i < 28; i++) {
+        const val = Math.abs(Math.sin(hash + i * 1.7));
+        const h = Math.max(22, Math.round(val * 100));
+        bars.push(`<span class="tg-voice-bar" style="height:${h}%"></span>`);
+    }
+    return bars.join("");
+}
+
+let activeVoiceAudio = null;
+let activeVoiceBtn = null;
+
+function initTelegramVoicePlayers() {
+    document.querySelectorAll("#msg-list .bubble div").forEach(el => {
+        const val = el.textContent || "";
+        if (!val.startsWith("[voice]")) return;
+        const url = val.slice(7).trim();
+
+        el.innerHTML = `
+            <div class="tg-voice-box">
+                <button type="button" class="tg-voice-play" aria-label="Воспроизвести">▶</button>
+                <div class="tg-voice-body">
+                    <div class="tg-voice-wave">${buildWaveBars(url)}</div>
+                    <span class="tg-voice-time">Голосовое • 0:00</span>
+                </div>
+                <audio preload="metadata" src="${url}"></audio>
+            </div>
+        `;
+
+        const box = el.querySelector(".tg-voice-box");
+        const audio = box.querySelector("audio");
+        const playBtn = box.querySelector(".tg-voice-play");
+        const timeEl = box.querySelector(".tg-voice-time");
+        const waveEl = box.querySelector(".tg-voice-wave");
+        const bars = Array.from(waveEl.querySelectorAll(".tg-voice-bar"));
+
+        audio.addEventListener("loadedmetadata", () => {
+            if (isFinite(audio.duration)) timeEl.textContent = formatAudioTime(audio.duration);
+        });
+
+        audio.addEventListener("timeupdate", () => {
+            if (!isFinite(audio.duration) || audio.duration <= 0) return;
+            const ratio = audio.currentTime / audio.duration;
+            const activeCount = Math.round(ratio * bars.length);
+            bars.forEach((b, idx) => b.classList.toggle("played", idx < activeCount));
+            timeEl.textContent = `${formatAudioTime(audio.currentTime)} / ${formatAudioTime(audio.duration)}`;
+        });
+
+        audio.addEventListener("ended", () => {
+            playBtn.textContent = "▶";
+            bars.forEach(b => b.classList.remove("played"));
+            if (isFinite(audio.duration)) timeEl.textContent = formatAudioTime(audio.duration);
+            if (activeVoiceAudio === audio) { activeVoiceAudio = null; activeVoiceBtn = null; }
+        });
+
+        playBtn.addEventListener("click", () => {
+            if (activeVoiceAudio && activeVoiceAudio !== audio) {
+                activeVoiceAudio.pause();
+                if (activeVoiceBtn) activeVoiceBtn.textContent = "▶";
+            }
+            if (audio.paused) {
+                audio.play();
+                playBtn.textContent = "⏸";
+                activeVoiceAudio = audio;
+                activeVoiceBtn = playBtn;
+            } else {
+                audio.pause();
+                playBtn.textContent = "▶";
+            }
+        });
+
+        waveEl.addEventListener("click", e => {
+            if (!isFinite(audio.duration) || audio.duration <= 0) return;
+            const rect = waveEl.getBoundingClientRect();
+            const clickRatio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            audio.currentTime = clickRatio * audio.duration;
+        });
+    });
+}
+
+const _origRenderMessagesV321 = renderMessages;
+renderMessages = function(scrollBottom = false) {
+    _origRenderMessagesV321(scrollBottom);
+    initTelegramVoicePlayers();
+};
+
+const _origRenderChatListV321 = renderChatList;
+renderChatList = async function() {
+    await _origRenderChatListV321();
+    document.querySelectorAll("#chat-list .chat-prev").forEach(el => {
+        if ((el.textContent || "").startsWith("[voice]")) {
+            el.textContent = "🎤 Голосовое сообщение";
+        }
+    });
+};
