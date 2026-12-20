@@ -905,3 +905,169 @@ input:focus, textarea:focus { border-color: var(--accent); }
 .btn-admin-panel:hover {
     background: color-mix(in srgb, var(--accent) 24%, var(--surface));
 }
+/* ==================== ОБНОВЛЕНИЕ v4.0: ICHAT PREMIUM, ГРАДИЕНТНЫЕ НИКИ И СТИКЕРЫ ==================== */
+
+/* 1. Золотой бейдж и статус-эмодзи Premium */
+.prem-crown {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 5px;
+    font-size: 13px;
+    vertical-align: -1px;
+    filter: drop-shadow(0 0 6px rgba(251, 191, 36, 0.55));
+}
+
+/* 2. Светящаяся рамка аватара для подписчиков */
+.ava.prem-ring {
+    box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fbbf24, 0 0 14px rgba(251, 191, 36, 0.45);
+}
+
+/* 3. Переливающиеся градиентные ники */
+.name-grad-gold {
+    background: linear-gradient(90deg, #fde68a, #f59e0b, #fbbf24, #fde68a);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: premShine 3s linear infinite;
+}
+.name-grad-cyber {
+    background: linear-gradient(90deg, #38bdf8, #e879f9, #818cf8, #38bdf8);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: premShine 3s linear infinite;
+}
+.name-grad-emerald {
+    background: linear-gradient(90deg, #6ee7b7, #10b981, #34d399, #6ee7b7);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: premShine 3s linear infinite;
+}
+.name-grad-ruby {
+    background: linear-gradient(90deg, #fda4af, #f43f5e, #fb7185, #fda4af);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: premShine 3s linear infinite;
+}
+@keyframes premShine {
+    to { background-position: 200% center; }
+}
+
+/* 4. Кнопка и карточка iChat Premium в профиле */
+.btn-premium-banner {
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(245, 158, 11, 0.14));
+    border: 1px solid rgba(251, 191, 36, 0.55);
+    color: #fde68a;
+    font-weight: 800;
+    font-size: 14.5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.16);
+}
+.btn-premium-banner:hover {
+    filter: brightness(1.1);
+}
+
+/* 5. Витрина тарифов и бонусов в модальном окне */
+.prem-hero-box {
+    text-align: center;
+    padding: 14px;
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(251, 191, 36, 0.18), rgba(56, 189, 248, 0.1));
+    border: 1px solid rgba(251, 191, 36, 0.4);
+}
+.prem-plans {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.prem-plan-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 8px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+.prem-plan-card.active {
+    border-color: #fbbf24;
+    background: rgba(251, 191, 36, 0.15);
+    box-shadow: 0 0 0 1px #fbbf24;
+}
+.prem-perks {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13px;
+}
+.prem-perk-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: var(--surface);
+    padding: 8px 11px;
+    border-radius: 11px;
+    border: 1px solid var(--border);
+}
+
+/* 6. Панель стикеров и стикеры в переписке */
+.sticker-pop {
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    padding: 10px 14px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+.sticker-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin-top: 8px;
+}
+.sticker-thumb {
+    aspect-ratio: 1;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 4px;
+    cursor: pointer;
+    position: relative;
+    display: grid;
+    place-items: center;
+}
+.sticker-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+.msg-sticker-img {
+    width: 148px;
+    height: 148px;
+    object-fit: contain;
+    display: block;
+    cursor: pointer;
+}
+.bubble.is-sticker {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 2px 4px !important;
+}
+
+/* 7. Закреплённый чат в списке */
+.chat-item.pinned {
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.pin-badge {
+    font-size: 11px;
+    color: var(--accent);
+    margin-left: 4px;
+}
