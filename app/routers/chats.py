@@ -1,4 +1,4 @@
-"""Чаты (общий, личные, группы), сообщения, статусы прочтения и реакции."""
+"""Чаты (общий, личные, группы), сообщения, статусы прочтения, реакции и iChat Premium."""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -6,13 +6,15 @@ from .. import db
 from ..chat_utils import (
     MESSAGE_SELECT, chat_list, fanout, fetch_message, member_ids, msg_out, require_member,
 )
-from ..deps import active_user, current_user
+from ..deps import active_user, check_is_premium, current_user
 from ..ratelimit import limits
 from ..realtime import manager
 
 router = APIRouter(prefix="/api", tags=["chats"])
 
-ALLOWED_REACTIONS = {"🎄", "❤️", "🔥", "🥂", "😂", "👍", "❄️", "✨"}
+BASE_REACTIONS = {"🎄", "❤️", "🔥", "🥂", "😂", "👍", "❄️", "✨"}
+PREMIUM_REACTIONS = {"👑", "💎", "🚀", "⚡", "🤯", "💯"}
+ALLOWED_REACTIONS = BASE_REACTIONS | PREMIUM_REACTIONS
 
 
 class DmIn(BaseModel):
@@ -33,13 +35,13 @@ class RenameIn(BaseModel):
 
 
 class SendIn(BaseModel):
-    text: str = Field("", max_length=4000)
+    text: str = Field("", max_length=8000)
     image_url: str = Field("", max_length=1000)
     reply_to_id: int | None = None
 
 
 class EditIn(BaseModel):
-    text: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=8000)
 
 
 class ReadIn(BaseModel):
@@ -147,8 +149,6 @@ async def create_group(data: GroupIn, user: dict = Depends(active_user)):
         await manager.send_users(ids, {"type": "chat_new", "chat_id": chat_id})
     items = await chat_list(user["id"], chat_id)
     return await _enrich_chat(dict(items[0]), user["id"])
-
-
 @router.get("/chats/{chat_id}")
 async def chat_info(chat_id: int, user: dict = Depends(current_user)):
     chat = await require_member(chat_id, user["id"])
@@ -157,19 +157,28 @@ async def chat_info(chat_id: int, user: dict = Depends(current_user)):
     members = []
     if chat["type"] == "global":
         rows = await db.pool.fetch(
-            """SELECT id, username, display_name, avatar_url, role, COALESCE(verified, FALSE) AS verified
+            """SELECT id, username, display_name, avatar_url, role,
+                      COALESCE(verified, FALSE) AS verified, premium_until,
+                      COALESCE(name_color, '') AS name_color, COALESCE(status_emoji, '') AS status_emoji
                FROM users WHERE status <> 'banned'
                ORDER BY (lower(username) = 'ichat') DESC, (role = 'admin') DESC, id ASC LIMIT 300"""
         )
         for r in rows:
             m = dict(r)
+            is_prem = check_is_premium(m)
             m["verified"] = bool(m["verified"]) or m["username"].lower() == "ichat"
+            m["is_premium"] = is_prem
+            m["name_color"] = m["name_color"] if is_prem else ""
+            m["status_emoji"] = m["status_emoji"] if is_prem else ""
             m["online"] = manager.is_online(r["id"])
+            m.pop("premium_until", None)
             members.append(m)
         members.sort(key=lambda x: (x["username"].lower() != "ichat", not x["online"], x["display_name"].lower()))
     else:
         rows = await db.pool.fetch(
-            """SELECT u.id, u.username, u.display_name, u.avatar_url, COALESCE(u.verified, FALSE) AS verified,
+            """SELECT u.id, u.username, u.display_name, u.avatar_url,
+                      COALESCE(u.verified, FALSE) AS verified, u.premium_until,
+                      COALESCE(u.name_color, '') AS name_color, COALESCE(u.status_emoji, '') AS status_emoji,
                       cm.role, cm.last_read_message_id
                FROM chat_members cm JOIN users u ON u.id = cm.user_id
                WHERE cm.chat_id = $1 ORDER BY cm.joined_at""",
@@ -177,10 +186,17 @@ async def chat_info(chat_id: int, user: dict = Depends(current_user)):
         )
         for r in rows:
             m = dict(r)
+            is_prem = check_is_premium(m)
             m["verified"] = bool(m["verified"]) or m["username"].lower() == "ichat"
+            m["is_premium"] = is_prem
+            m["name_color"] = m["name_color"] if is_prem else ""
+            m["status_emoji"] = m["status_emoji"] if is_prem else ""
             m["online"] = manager.is_online(r["id"])
+            m.pop("premium_until", None)
             members.append(m)
     return {**info, "members": members}
+
+
 @router.patch("/chats/{chat_id}")
 async def rename_group(chat_id: int, data: RenameIn, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
@@ -193,6 +209,7 @@ async def rename_group(chat_id: int, data: RenameIn, user: dict = Depends(active
     await db.pool.execute("UPDATE chats SET title = $2 WHERE id = $1", chat_id, data.title.strip())
     await fanout(chat["type"], chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
+
 
 @router.post("/chats/{chat_id}/members")
 async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active_user)):
@@ -213,6 +230,7 @@ async def add_members(chat_id: int, data: MembersIn, user: dict = Depends(active
         await manager.send_users(added, {"type": "chat_new", "chat_id": chat_id})
         await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"added": len(added)}
+
 
 @router.delete("/chats/{chat_id}/members/me")
 async def leave_group(chat_id: int, user: dict = Depends(active_user)):
@@ -236,6 +254,7 @@ async def leave_group(chat_id: int, user: dict = Depends(active_user)):
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
 
+
 @router.delete("/chats/{chat_id}/members/{member_id}")
 async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_user)):
     chat = await require_member(chat_id, user["id"])
@@ -251,6 +270,7 @@ async def kick_member(chat_id: int, member_id: int, user: dict = Depends(active_
     await manager.send_users([member_id], {"type": "chat_removed", "chat_id": chat_id})
     await fanout("group", chat_id, {"type": "chat_updated", "chat_id": chat_id})
     return {"status": "ok"}
+
 
 @router.get("/chats/{chat_id}/messages")
 async def history(
@@ -297,11 +317,14 @@ async def history(
     }
 @router.post("/chats/{chat_id}/messages")
 async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_user)):
-    if not limits.allow(f"send:{user['id']}", 10, 5):
+    is_prem = check_is_premium(user)
+    if not limits.allow(f"send:{user['id']}", 20 if is_prem else 10, 5):
         raise HTTPException(429, "Слишком быстро, подождите секунду")
     chat = await require_member(chat_id, user["id"])
     text = data.text.strip()
     image = data.image_url.strip()
+    if not is_prem and len(text) > 4000:
+        raise HTTPException(400, "Сообщения длиннее 4000 символов доступны только с iChat Premium")
     if not text and not image:
         raise HTTPException(400, "Пустое сообщение")
     if image and not (image.startswith("http://") or image.startswith("https://") or image.startswith("/")):
@@ -327,8 +350,12 @@ async def send_message(chat_id: int, data: SendIn, user: dict = Depends(active_u
     await fanout(chat["type"], chat_id, {"type": "message_new", "message": message})
     return message
 
+
 @router.patch("/messages/{message_id}")
 async def edit_message(message_id: int, data: EditIn, user: dict = Depends(active_user)):
+    is_prem = check_is_premium(user)
+    if not is_prem and len(data.text.strip()) > 4000:
+        raise HTTPException(400, "Сообщения длиннее 4000 символов доступны только с iChat Premium")
     row = await db.pool.fetchrow(
         """SELECT m.chat_id, m.sender_id, m.deleted_at, c.type
            FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = $1""",
@@ -347,6 +374,7 @@ async def edit_message(message_id: int, data: EditIn, user: dict = Depends(activ
     message = await fetch_message(message_id)
     await fanout(row["type"], row["chat_id"], {"type": "message_edited", "message": message})
     return message
+
 
 @router.delete("/messages/{message_id}")
 async def delete_message(message_id: int, user: dict = Depends(active_user)):
@@ -370,6 +398,7 @@ async def delete_message(message_id: int, user: dict = Depends(active_user)):
     await fanout(row["type"], row["chat_id"], {"type": "message_deleted", "chat_id": row["chat_id"], "id": message_id})
     return {"status": "ok"}
 
+
 @router.post("/chats/{chat_id}/read")
 async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_user)):
     chat = await require_member(chat_id, user["id"])
@@ -390,11 +419,15 @@ async def mark_read(chat_id: int, data: ReadIn, user: dict = Depends(current_use
         )
     return {"status": "ok"}
 
+
 @router.post("/messages/{message_id}/react")
 async def react_message(message_id: int, data: ReactIn, user: dict = Depends(active_user)):
     emoji = data.emoji.strip()
     if emoji not in ALLOWED_REACTIONS:
         raise HTTPException(400, "Недопустимая реакция")
+    if emoji in PREMIUM_REACTIONS and not check_is_premium(user):
+        raise HTTPException(403, "Эта эксклюзивная реакция доступна только с iChat Premium")
+
     row = await db.pool.fetchrow(
         "SELECT m.chat_id, c.type FROM messages m JOIN chats c ON c.id = m.chat_id WHERE m.id = $1",
         message_id,
