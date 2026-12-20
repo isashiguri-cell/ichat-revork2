@@ -1,4 +1,4 @@
-"""Админ-панель: главный админ @ichat, пользователи, заморозка, баны."""
+"""Админ-панель: главный админ @ichat, пользователи, галочки верификации, заморозка, баны."""
 import ipaddress
 from typing import Literal
 
@@ -21,6 +21,10 @@ class RoleIn(BaseModel):
     role: Literal["user", "admin"]
 
 
+class VerifyIn(BaseModel):
+    verified: bool
+
+
 class IpIn(BaseModel):
     ip: str = Field(max_length=64)
     reason: str = Field("", max_length=200)
@@ -29,7 +33,7 @@ class IpIn(BaseModel):
 @router.get("/users")
 async def list_users(q: str = "", admin: dict = Depends(admin_user)):
     rows = await db.pool.fetch(
-        """SELECT id, username, display_name, avatar_url, role, status, last_ip, created_at, last_seen_at
+        """SELECT id, username, display_name, avatar_url, role, status, verified, last_ip, created_at, last_seen_at
            FROM users
            WHERE $1::text = '' OR username ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%'
            ORDER BY (username = 'ichat') DESC, id DESC LIMIT 200""",
@@ -40,6 +44,7 @@ async def list_users(q: str = "", admin: dict = Depends(admin_user)):
         item = {**dict(r), "online": manager.is_online(r["id"])}
         if item["username"].lower() == SUPER_ADMIN:
             item["role"] = "admin"
+            item["verified"] = True
         res.append(item)
     return res
 
@@ -74,6 +79,16 @@ async def set_role(user_id: int, data: RoleIn, admin: dict = Depends(admin_user)
     await _target(user_id, admin)
     await db.pool.execute("UPDATE users SET role = $2 WHERE id = $1", user_id, data.role)
     await manager.send_users([user_id], {"type": "role_changed", "role": data.role})
+    return {"status": "ok"}
+
+
+@router.post("/users/{user_id}/verify")
+async def set_verified(user_id: int, data: VerifyIn, admin: dict = Depends(admin_user)):
+    if admin["username"].lower() != SUPER_ADMIN:
+        raise HTTPException(403, "Выдавать галочки может только главный администратор @ichat")
+    await _target(user_id, admin)
+    await db.pool.execute("UPDATE users SET verified = $2 WHERE id = $1", user_id, data.verified)
+    await manager.send_users([user_id], {"type": "verified_changed", "verified": data.verified})
     return {"status": "ok"}
 
 
