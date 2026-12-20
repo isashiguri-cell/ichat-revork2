@@ -27,7 +27,6 @@ GIFT_CATALOG = {
     "🏆": ("Кубок легенды", True),
 }
 
-
 def _format_user(row) -> dict:
     item = dict(row)
     item.pop("password_hash", None)
@@ -39,8 +38,10 @@ def _format_user(row) -> dict:
     item["name_color"] = item.get("name_color", "") if is_prem else ""
     item["status_emoji"] = item.get("status_emoji", "") if is_prem else ""
     item["stealth_mode"] = bool(item.get("stealth_mode", False)) if is_prem else False
+    item["bio"] = item.get("bio") or ""
+    item["birthday"] = item.get("birthday") or ""
+    item["profile_cover"] = item.get("profile_cover") or ""
     return item
-
 
 class ProfileIn(BaseModel):
     display_name: str | None = Field(None, max_length=40)
@@ -48,25 +49,24 @@ class ProfileIn(BaseModel):
     name_color: str | None = Field(None, max_length=16)
     status_emoji: str | None = Field(None, max_length=16)
     stealth_mode: bool | None = None
-
+    bio: str | None = Field(None, max_length=140)
+    birthday: str | None = Field(None, max_length=20)
+    profile_cover: str | None = Field(None, max_length=500)
 
 class PromoRedeemIn(BaseModel):
     code: str = Field(min_length=1, max_length=32)
 
-
 class PremiumNotifyIn(BaseModel):
     plan: str = Field(max_length=80)
-
 
 class GiftIn(BaseModel):
     emoji: str = Field(max_length=16)
     comment: str = Field("", max_length=120)
 
-
 @router.get("/me")
 async def get_me(user: dict = Depends(current_user)):
-    return user
-
+    row = await db.pool.fetchrow("SELECT * FROM users WHERE id = $1", user["id"])
+    return _format_user(row) if row else user
 
 @router.patch("/me")
 async def update_me(data: ProfileIn, user: dict = Depends(active_user)):
@@ -76,6 +76,9 @@ async def update_me(data: ProfileIn, user: dict = Depends(active_user)):
     name_color = user.get("name_color", "")
     status_emoji = user.get("status_emoji", "")
     stealth_mode = bool(user.get("stealth_mode", False))
+    bio = user.get("bio", "")
+    birthday = user.get("birthday", "")
+    profile_cover = user.get("profile_cover", "")
 
     if data.display_name is not None:
         display = data.display_name.strip()
@@ -106,20 +109,29 @@ async def update_me(data: ProfileIn, user: dict = Depends(active_user)):
             raise HTTPException(403, "Режим «Невидимка» доступен только с iChat Premium")
         stealth_mode = data.stealth_mode
 
+    if data.bio is not None:
+        bio = data.bio.strip()
+
+    if data.birthday is not None:
+        birthday = data.birthday.strip()
+
+    if data.profile_cover is not None:
+        profile_cover = data.profile_cover.strip()
+
     try:
         row = await db.pool.fetchrow(
             """UPDATE users
-               SET display_name = $2, username = $3, name_color = $4, status_emoji = $5, stealth_mode = $6
+               SET display_name = $2, username = $3, name_color = $4, status_emoji = $5,
+                   stealth_mode = $6, bio = $7, birthday = $8, profile_cover = $9
                WHERE id = $1
                RETURNING *""",
-            user["id"], display, username, name_color, status_emoji, stealth_mode,
+            user["id"], display, username, name_color, status_emoji, stealth_mode, bio, birthday, profile_cover,
         )
     except Exception as exc:
         if "unique" in str(exc).lower():
             raise HTTPException(409, "Этот юзернейм уже занят")
         raise
     return _format_user(row)
-
 
 @router.post("/me/avatar")
 async def upload_avatar(file: UploadFile = File(...), user: dict = Depends(active_user)):
@@ -134,7 +146,6 @@ async def upload_avatar(file: UploadFile = File(...), user: dict = Depends(activ
     row = await db.pool.fetchrow("UPDATE users SET avatar_url = $2 WHERE id = $1 RETURNING *", user["id"], url)
     await storage.delete_file(old)
     return _format_user(row)
-
 
 @router.get("/users/search")
 async def search_users(q: str = "", user: dict = Depends(current_user)):
@@ -162,6 +173,28 @@ async def search_users(q: str = "", user: dict = Depends(current_user)):
         item.pop("premium_until", None)
         res.append(item)
     return res
+@router.get("/users/{username}/profile")
+async def get_public_user_profile(username: str, user: dict = Depends(current_user)):
+    clean = username.strip().lower().lstrip("@")
+    row = await db.pool.fetchrow("SELECT * FROM users WHERE lower(username) = $1 AND status <> 'banned'", clean)
+    if not row:
+        raise HTTPException(404, "Пользователь не найден")
+    info = _format_user(row)
+    is_online = manager.is_online(row["id"])
+    stealth = bool(info.get("stealth_mode")) and info["is_premium"]
+    info["online"] = False if stealth else is_online
+    info["last_seen_at"] = None if stealth else (row["last_seen_at"].isoformat() if row.get("last_seen_at") else None)
+    info["stealth"] = stealth
+    gifts = await db.pool.fetch(
+        """SELECT g.id, g.gift_emoji, g.gift_name, g.comment, g.created_at,
+                  u.id AS from_id, u.username AS from_username, u.display_name AS from_display
+           FROM user_gifts g JOIN users u ON u.id = g.from_user_id
+           WHERE g.to_user_id = $1 ORDER BY g.id DESC LIMIT 20""",
+        row["id"],
+    )
+    info["gifts"] = [dict(g) for g in gifts]
+    return info
+
 @router.post("/premium/redeem")
 async def redeem_promo(data: PromoRedeemIn, request: Request, user: dict = Depends(active_user)):
     code = data.code.strip().upper()
@@ -214,7 +247,6 @@ async def redeem_promo(data: PromoRedeemIn, request: Request, user: dict = Depen
     await manager.send_users([user["id"]], {"type": "premium_changed"})
     return {"status": "ok", "days": promo["days"], "user": _format_user(row)}
 
-
 @router.post("/premium/notify-buy")
 async def notify_premium_buy(data: PremiumNotifyIn, user: dict = Depends(active_user)):
     if not limits.allow(f"prembuy:{user['id']}", 3, 60):
@@ -254,7 +286,6 @@ async def notify_premium_buy(data: PremiumNotifyIn, user: dict = Depends(active_
     await fanout("dm", chat_id, {"type": "message_new", "message": message})
     return {"status": "ok"}
 
-
 @router.get("/stickers")
 async def get_my_stickers(user: dict = Depends(current_user)):
     rows = await db.pool.fetch(
@@ -262,7 +293,6 @@ async def get_my_stickers(user: dict = Depends(current_user)):
         user["id"],
     )
     return [dict(r) for r in rows]
-
 
 @router.post("/stickers")
 async def add_sticker(file: UploadFile = File(...), user: dict = Depends(active_user)):
@@ -278,7 +308,6 @@ async def add_sticker(file: UploadFile = File(...), user: dict = Depends(active_
     )
     return dict(row)
 
-
 @router.delete("/stickers/{sticker_id}")
 async def delete_sticker(sticker_id: int, user: dict = Depends(active_user)):
     url = await db.pool.fetchval(
@@ -288,7 +317,6 @@ async def delete_sticker(sticker_id: int, user: dict = Depends(active_user)):
     if url:
         await storage.delete_file(url)
     return {"status": "ok"}
-
 
 @router.get("/users/{user_id}/gifts")
 async def get_user_gifts(user_id: int, user: dict = Depends(current_user)):
@@ -301,7 +329,6 @@ async def get_user_gifts(user_id: int, user: dict = Depends(current_user)):
         user_id,
     )
     return [dict(r) for r in rows]
-
 
 @router.post("/users/{user_id}/gift")
 async def send_user_gift(user_id: int, data: GiftIn, user: dict = Depends(active_user)):
