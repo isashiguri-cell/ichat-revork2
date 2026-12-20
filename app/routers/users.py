@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from .. import db, storage
 from ..chat_utils import fanout, fetch_message
-from ..deps import USER_SELECT, active_user, check_is_premium, current_user, user_out
+from ..deps import active_user, check_is_premium, current_user, user_out
 from ..ratelimit import limits
 from ..realtime import manager
 
@@ -94,10 +94,10 @@ async def update_me(data: ProfileIn, user: dict = Depends(active_user)):
 
     try:
         row = await db.pool.fetchrow(
-            f"""UPDATE users
-                SET display_name = $2, username = $3, name_color = $4, status_emoji = $5, stealth_mode = $6
-                WHERE id = $1
-                RETURNING {USER_SELECT.replace('SELECT ', '').split(' FROM')[0]}""",
+            """UPDATE users
+               SET display_name = $2, username = $3, name_color = $4, status_emoji = $5, stealth_mode = $6
+               WHERE id = $1
+               RETURNING *""",
             user["id"], display, username, name_color, status_emoji, stealth_mode,
         )
     except Exception as exc:
@@ -117,9 +117,8 @@ async def upload_avatar(file: UploadFile = File(...), user: dict = Depends(activ
 
     url = await storage.save_upload(file, "avatars")
     old = await db.pool.fetchval("SELECT avatar_url FROM users WHERE id = $1", user["id"])
-    await db.pool.execute("UPDATE users SET avatar_url = $2 WHERE id = $1", user["id"], url)
+    row = await db.pool.fetchrow("UPDATE users SET avatar_url = $2 WHERE id = $1 RETURNING *", user["id"], url)
     await storage.delete_file(old)
-    row = await db.pool.fetchrow(USER_SELECT + " WHERE id = $1", user["id"])
     return user_out(row)
 
 
@@ -190,13 +189,13 @@ async def redeem_promo(data: PromoRedeemIn, request: Request, user: dict = Depen
                 "UPDATE promo_codes SET uses_left = uses_left - 1 WHERE code = $1",
                 promo["code"],
             )
-            await conn.execute(
+            row = await conn.fetchrow(
                 """UPDATE users
                    SET premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(days => $2)
-                   WHERE id = $1""",
+                   WHERE id = $1
+                   RETURNING *""",
                 user["id"], promo["days"],
             )
-            row = await conn.fetchrow(USER_SELECT + " WHERE id = $1", user["id"])
 
     await manager.send_users([user["id"]], {"type": "premium_changed"})
     return {"status": "ok", "days": promo["days"], "user": user_out(row)}
