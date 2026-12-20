@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 
 from .. import db, storage
 from ..chat_utils import fanout, fetch_message
-from ..deps import active_user, check_is_premium, current_user, user_out
+from ..deps import active_user, check_is_premium, current_user
 from ..ratelimit import limits
 from ..realtime import manager
 
@@ -26,6 +26,20 @@ GIFT_CATALOG = {
     "🚀": ("Звёздная ракета", True),
     "🏆": ("Кубок легенды", True),
 }
+
+
+def _format_user(row) -> dict:
+    item = dict(row)
+    item.pop("password_hash", None)
+    is_super = (item.get("username") or "").lower() == "ichat"
+    is_prem = check_is_premium(item) or is_super
+    item["role"] = "admin" if is_super else item.get("role", "user")
+    item["verified"] = bool(item.get("verified")) or is_super
+    item["is_premium"] = is_prem
+    item["name_color"] = item.get("name_color", "") if is_prem else ""
+    item["status_emoji"] = item.get("status_emoji", "") if is_prem else ""
+    item["stealth_mode"] = bool(item.get("stealth_mode", False)) if is_prem else False
+    return item
 
 
 class ProfileIn(BaseModel):
@@ -104,7 +118,7 @@ async def update_me(data: ProfileIn, user: dict = Depends(active_user)):
         if "unique" in str(exc).lower():
             raise HTTPException(409, "Этот юзернейм уже занят")
         raise
-    return user_out(row)
+    return _format_user(row)
 
 
 @router.post("/me/avatar")
@@ -119,7 +133,7 @@ async def upload_avatar(file: UploadFile = File(...), user: dict = Depends(activ
     old = await db.pool.fetchval("SELECT avatar_url FROM users WHERE id = $1", user["id"])
     row = await db.pool.fetchrow("UPDATE users SET avatar_url = $2 WHERE id = $1 RETURNING *", user["id"], url)
     await storage.delete_file(old)
-    return user_out(row)
+    return _format_user(row)
 
 
 @router.get("/users/search")
@@ -198,7 +212,7 @@ async def redeem_promo(data: PromoRedeemIn, request: Request, user: dict = Depen
             )
 
     await manager.send_users([user["id"]], {"type": "premium_changed"})
-    return {"status": "ok", "days": promo["days"], "user": user_out(row)}
+    return {"status": "ok", "days": promo["days"], "user": _format_user(row)}
 
 
 @router.post("/premium/notify-buy")
