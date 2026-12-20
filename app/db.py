@@ -54,12 +54,17 @@ async def init() -> None:
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS is_channel BOOLEAN NOT NULL DEFAULT FALSE")
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS pinned_message_id BIGINT")
 
-            # Превращаем глобальный чат в Главный официальный канал @ichat
+            # Превращаем глобальный чат в Главный официальный канал @ichat и очищаем старую историю общего чата
+            await conn.execute("""
+                DELETE FROM messages
+                WHERE chat_id IN (SELECT id FROM chats WHERE type = 'global' AND COALESCE(is_channel, FALSE) = FALSE)
+            """)
             await conn.execute("""
                 UPDATE chats
                 SET is_channel = TRUE,
+                    pinned_message_id = NULL,
                     title = CASE WHEN title = 'Общий чат' OR title = '' THEN 'iChat Official' ELSE title END,
-                    description = CASE WHEN description = '' THEN 'Главный официальный канал iChat 2027. Новости, обновления и анонсы от создателя.' ELSE description END
+                    description = CASE WHEN description = '' THEN 'Главный официальный канал iChat 1.0. Новости, обновления и анонсы от создателя.' ELSE description END
                 WHERE type = 'global'
             """)
 
