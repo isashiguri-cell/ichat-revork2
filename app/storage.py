@@ -1,4 +1,4 @@
-"""Хранение картинок и голосовых сообщений: внешний медиа-сервер iChat, S3 или диск."""
+"""Хранение картинок, голосовых сообщений и видеокружочков: внешний медиа-сервер iChat, S3 или диск."""
 import asyncio
 import io
 import logging
@@ -28,7 +28,7 @@ MEDIA_KEY = os.environ.get("MEDIA_SERVER_KEY", "").strip()
 USE_MEDIA = bool(MEDIA_URL and MEDIA_KEY)
 
 BASE_URL = settings.s3_public_url.rstrip("/") if settings.use_s3 else "/uploads"
-_OWN_URL = re.compile(rf"^{re.escape(BASE_URL)}/(images|avatars|voices)/[0-9a-f]{{24}}\.(png|jpg|gif|webp|webm|ogg|mp3|m4a|wav)$")
+_OWN_URL = re.compile(rf"^{re.escape(BASE_URL)}/(images|avatars|voices|rounds)/[0-9a-f]{{24}}\.(png|jpg|gif|webp|webm|ogg|mp3|m4a|wav|mp4)$")
 _MEDIA_URL_RE = re.compile(r"^/api/media/([0-9a-f]{32})$")
 
 _client = None
@@ -55,6 +55,14 @@ def _inspect_audio(data: bytes) -> tuple[str, str]:
     raise HTTPException(400, "Неподдерживаемый формат голосового сообщения")
 
 
+def _inspect_video(data: bytes) -> tuple[str, str]:
+    if data.startswith(b"\x1a\x45\xdf\xa3"):
+        return ".webm", "video/webm"
+    if len(data) > 12 and data[4:8] == b"ftyp":
+        return ".mp4", "video/mp4"
+    raise HTTPException(400, "Поддерживаются видеокружочки WEBM и MP4")
+
+
 def _inspect(data: bytes) -> tuple[str, str]:
     try:
         with Image.open(io.BytesIO(data)) as img:
@@ -68,6 +76,8 @@ def _inspect(data: bytes) -> tuple[str, str]:
     if width * height > MAX_PIXELS:
         raise HTTPException(400, "Слишком большое разрешение картинки")
     return FORMATS[fmt]
+
+
 def _s3():
     global _client
     if _client is None:
@@ -105,15 +115,18 @@ def _remove(key: str) -> None:
 
 
 async def save_upload(file: UploadFile, kind: str) -> str:
-    """kind: 'images', 'avatars' или 'voices'. Возвращает публичный URL."""
-    data = await file.read(settings.max_upload_bytes + 1)
+    """kind: 'images', 'avatars', 'voices' или 'rounds'. Возвращает публичный URL."""
+    limit_bytes = max(settings.max_upload_bytes, 16 * 1024 * 1024) if kind == "rounds" else settings.max_upload_bytes
+    data = await file.read(limit_bytes + 1)
     if not data:
         raise HTTPException(400, "Пустой файл")
-    if len(data) > settings.max_upload_bytes:
-        raise HTTPException(413, f"Максимум {settings.max_upload_bytes // (1024 * 1024)} МБ")
+    if len(data) > limit_bytes:
+        raise HTTPException(413, f"Максимум {limit_bytes // (1024 * 1024)} МБ")
 
     if kind == "voices":
         ext, content_type = _inspect_audio(data)
+    elif kind == "rounds":
+        ext, content_type = _inspect_video(data)
     else:
         ext, content_type = await asyncio.to_thread(_inspect, data)
 
@@ -131,8 +144,10 @@ async def save_upload(file: UploadFile, kind: str) -> str:
                 return f"/api/media/{payload['id']}"
         except Exception:
             log.exception("Не удалось отправить файл на медиа-сервер")
-            raise HTTPException(502, "Не удалось сохранить файл на медиа-сервере")
-        raise HTTPException(502, "Медиа-сервер отклонил загрузку")
+            if kind != "rounds":
+                raise HTTPException(502, "Не удалось сохранить файл на медиа-сервере")
+        if kind != "rounds":
+            raise HTTPException(502, "Медиа-сервер отклонил загрузку")
 
     # 2. Запасной вариант — S3 или локальный диск
     key = f"{kind}/{secrets.token_hex(12)}{ext}"
