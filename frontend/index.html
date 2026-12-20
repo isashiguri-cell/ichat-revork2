@@ -53,7 +53,6 @@
             </p>
         </div>
     </div>
-
     <div id="app-screen" class="tg-shell" style="display:none">
         <nav class="nav-rail">
             <button class="dock-item active" data-tab="chats" onclick="switchDock('chats')">
@@ -130,7 +129,6 @@
                     <div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей</div>
                 </div>
             </section>
-
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Обновления <span class="gold-pill">v4.0</span></h2>
@@ -286,84 +284,101 @@
                 </div>
             </section>
         </aside>
-            <section id="view-profile" class="tab-view" style="display:none">
-                <header class="top-bar">
-                    <h2>Профиль</h2>
+        <main class="chat-stage">
+            <div id="empty-pane" class="stage-empty">
+                <div class="empty-pill">Выберите чат слева, чтобы начать общение</div>
+            </div>
+
+            <div id="conv-pane" class="conv-wrap" style="display:none">
+                <header class="stage-header">
+                    <div class="head-user" onclick="openChatInfo()">
+                        <button type="button" class="icon-btn mobile-only" onclick="event.stopPropagation(); closeChat()" aria-label="Назад">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+                        </button>
+                        <div id="chat-ava" class="ava"></div>
+                        <div>
+                            <div id="chat-title" class="head-title">Чат</div>
+                            <div id="chat-sub" class="head-sub">в сети</div>
+                        </div>
+                    </div>
+                    <button type="button" class="icon-btn" title="Инфо о чате" onclick="openChatInfo()">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    </button>
                 </header>
-                <div class="scroll-area custom-pad">
-                    <div class="tg-profile-card">
-                        <div class="tg-cover"></div>
-                        <label class="hero-ava-wrap" title="Сменить аватар (GIF для Premium)">
-                            <div id="prof-ava" class="ava big">U</div>
-                            <span class="online-dot-lg" title="В сети"></span>
-                            <span class="ava-cam">📷</span>
-                            <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
-                        </label>
-                        <div id="prof-name-title" class="hero-name">Пользователь</div>
-                        <div id="prof-tag-sub" class="hero-tag">@username • в сети</div>
-                        <div id="prof-id-line" class="prof-id-line">ID: 00000000</div>
-                        <div class="prof-quick-actions">
-                            <button type="button" class="prof-pill-btn" onclick="copyMyProfileLink()">🔗 Моя ссылка</button>
-                        </div>
-                    </div>
 
-                    <button type="button" id="premium-open-btn" class="btn-premium-banner" onclick="openPremiumModal()">
-                        <span id="prem-btn-label">👑 iChat Premium — открыть возможности</span>
-                        <span>›</span>
-                    </button>
-
-                    <div id="prem-settings-card" class="card-block tg-settings-group" style="display:none;border-color:rgba(251,191,36,0.45)">
-                        <div class="card-label" style="color:#fbbf24">👑 Настройки iChat Premium</div>
-                        <div class="tg-field">
-                            <label>Градиентный цвет ника</label>
-                            <div class="row-btns" id="prem-color-btns">
-                                <button type="button" class="btn-ghost" data-col="" onclick="setPremColor('')">Обычный</button>
-                                <button type="button" class="btn-ghost" data-col="gold" onclick="setPremColor('gold')">Золото</button>
-                                <button type="button" class="btn-ghost" data-col="cyber" onclick="setPremColor('cyber')">Кибер</button>
-                                <button type="button" class="btn-ghost" data-col="emerald" onclick="setPremColor('emerald')">Изумруд</button>
-                                <button type="button" class="btn-ghost" data-col="ruby" onclick="setPremColor('ruby')">Рубин</button>
-                            </div>
-                        </div>
-                        <div class="tg-field">
-                            <label>Статус-эмодзи возле имени</label>
-                            <div class="row-btns" id="prem-emoji-btns">
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('')">Нет</button>
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('👑')">👑</button>
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('💎')">💎</button>
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🔥')">🔥</button>
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🚀')">🚀</button>
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('⚡')">⚡</button>
-                                <button type="button" class="btn-ghost" onclick="setPremEmoji('🎄')">🎄</button>
-                            </div>
-                        </div>
-                        <div class="custom-color-row">
-                            <span>Режим «Невидимка» (скрыть «печатает...»)</span>
-                            <button type="button" id="stealth-toggle-btn" class="btn-ghost" onclick="toggleStealthMode()">Выкл</button>
-                        </div>
-                    </div>
-
-                    <div class="card-block tg-settings-group">
-                        <div class="tg-field">
-                            <label>Отображаемое имя</label>
-                            <input id="edit-display" type="text" placeholder="Имя">
-                        </div>
-                        <div class="tg-field">
-                            <label>Юзернейм</label>
-                            <input id="edit-username" type="text" placeholder="username">
-                        </div>
-                        <div class="tg-field">
-                            <label>О себе</label>
-                            <input id="edit-bio" type="text" placeholder="Статус или пара слов о себе">
-                        </div>
-                        <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить изменения</button>
-                    </div>
-
-                    <button type="button" id="admin-open-btn" class="btn-admin-panel" style="display:none" onclick="openAdminModal()">
-                        <span>🛡️ Центр управления (Админ-панель)</span>
-                        <span>›</span>
-                    </button>
-
-                    <button type="button" class="btn-danger-full" onclick="logout()">Выйти из аккаунта</button>
+                <div id="global-pin" class="global-pin" style="display:none">
+                    <span>📌 Общий чат iChat 2027 — соблюдайте правила общения</span>
                 </div>
-            </section>
-        </aside>
+
+                <div id="msg-scroll" class="msg-scroll">
+                    <button type="button" id="load-more-btn" class="btn-ghost center-btn" style="display:none" onclick="loadOlder()">Загрузить ранние сообщения</button>
+                    <div id="msg-list" class="msg-list"></div>
+                </div>
+
+                <div id="frozen-banner" class="frozen-banner" style="display:none">Ваш аккаунт заморожен администратором</div>
+
+                <div id="emoji-pop" class="emoji-pop" style="display:none"></div>
+                <div id="sticker-pop" class="sticker-pop" style="display:none"></div>
+
+                <form id="composer" class="composer-box" onsubmit="sendMessage(event)">
+                    <div id="ctx-bar" class="reply-preview" style="display:none">
+                        <span id="ctx-text"></span>
+                        <button type="button" class="btn-ghost" onclick="cancelCtx()">✕</button>
+                    </div>
+
+                    <div id="attach-bar" class="reply-preview" style="display:none">
+                        <span id="attach-name"></span>
+                        <button type="button" class="btn-ghost" onclick="clearAttach()">✕</button>
+                    </div>
+
+                    <div id="voice-rec-bar" class="voice-rec-bar" style="display:none">
+                        <div class="voice-rec-left">
+                            <span class="rec-dot"></span>
+                            <span id="voice-rec-timer">0:00</span>
+                            <span class="voice-rec-hint">Идёт запись...</span>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px">
+                            <button type="button" class="voice-cancel-btn" onclick="cancelVoiceRecord()">Отмена</button>
+                            <button type="button" class="send-circle" onclick="toggleVoiceRecord()" title="Отправить ГС">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="composer-row" class="composer-row">
+                        <label class="icon-btn" title="Прикрепить фото" style="cursor:pointer">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                            <input id="file-inp" type="file" accept="image/*" style="display:none" onchange="onFileSelect(event)">
+                        </label>
+                        <button type="button" class="icon-btn" title="Эмодзи" onclick="toggleEmojiPicker()">☺</button>
+                        <button type="button" id="sticker-btn" class="icon-btn" title="Стикеры (iChat Premium)" onclick="toggleStickerPicker()">🎭</button>
+                        <input id="msg-inp" type="text" placeholder="Сообщение..." autocomplete="off" oninput="sendTypingEvent()">
+                        <button type="button" id="mic-btn" class="icon-btn mic-btn" title="Голосовое сообщение" onclick="toggleVoiceRecord()">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+                        </button>
+                        <button type="submit" id="send-btn" class="send-circle" aria-label="Отправить">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this)closeModal()">
+        <div class="modal-card">
+            <div class="modal-head">
+                <h3 id="modal-title">Окно</h3>
+                <button type="button" class="btn-ghost" onclick="closeModal()">✕</button>
+            </div>
+            <div id="modal-body"></div>
+        </div>
+    </div>
+
+    <div id="lightbox" class="lightbox" style="display:none" onclick="this.style.display='none'">
+        <img id="lightbox-img" src="" alt="">
+    </div>
+
+    <script src="/static/app.js?v=4.0"></script>
+</body>
+</html>
