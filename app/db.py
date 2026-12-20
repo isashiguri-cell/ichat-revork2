@@ -32,7 +32,10 @@ async def init() -> None:
         await conn.execute("SELECT pg_advisory_lock(7000)")
         try:
             await conn.execute(schema)
-            await conn.execute("UPDATE users SET role = 'admin', status = 'active' WHERE lower(username) = 'ichat'")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE")
+            await conn.execute(
+                "UPDATE users SET role = 'admin', status = 'active', verified = TRUE WHERE lower(username) = 'ichat'"
+            )
         finally:
             await conn.execute("SELECT pg_advisory_unlock(7000)")
 
