@@ -1934,3 +1934,356 @@ connectWS = function() {
         if (prevOnMsg) await prevOnMsg.call(this, e);
     };
 };
+/* ==================== ФИНАЛ iChat 1.0: ОБЛОЖКА ПРОФИЛЯ, ЧУЖОЙ ПРОФИЛЬ КАК В ТГ И КРУЖОЧКИ ==================== */
+const PROFILE_COVERS = [
+    { name: "Космос 2027", css: "linear-gradient(135deg, #0f3642 0%, #1d4ed8 50%, #311042 100%)" },
+    { name: "Новогодний салют", css: "linear-gradient(135deg, #3b0764 0%, #be123c 55%, #f59e0b 100%)" },
+    { name: "Королевское золото", css: "linear-gradient(135deg, #1c1917 0%, #92400e 50%, #fbbf24 100%)" },
+    { name: "Изумрудный лес", css: "linear-gradient(135deg, #022c22 0%, #047857 55%, #34d399 100%)" },
+    { name: "Кибер-неон", css: "linear-gradient(135deg, #090d16 0%, #6d28d9 50%, #06b6d4 100%)" },
+    { name: "Персиковый закат", css: "linear-gradient(135deg, #431407 0%, #ea580c 55%, #fda4af 100%)" }
+];
+
+function applyProfileCover() {
+    if (!me) return;
+    const box = document.getElementById("tg-cover-box");
+    if (!box) return;
+    const cover = me.profile_cover || localStorage.getItem(CACHE_PREFIX + "cover_" + me.id) || PROFILE_COVERS[0].css;
+    box.style.background = cover;
+}
+
+function openProfileCoverModal() {
+    showModalBox("🎨 Фон (обложка) профиля", "430px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `
+        <div class="card-label">Выберите стиль обложки</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+            ${PROFILE_COVERS.map((c, idx) => `
+                <div onclick="setPresetCover(${idx})" style="height:56px;border-radius:12px;background:${c.css};cursor:pointer;display:flex;align-items:flex-end;padding:6px 10px;font-size:11.5px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,0.2)">
+                    ${c.name}
+                </div>
+            `).join("")}
+        </div>
+        <label class="btn-ghost" style="text-align:center;cursor:pointer;margin-top:6px">
+            🖼️ Загрузить своё фото на фон 👑
+            <input type="file" accept="image/*" style="display:none" onchange="uploadCustomCover(event)">
+        </label>
+    `;
+}
+
+async function setPresetCover(idx) {
+    const css = PROFILE_COVERS[idx]?.css || PROFILE_COVERS[0].css;
+    localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
+    try {
+        me = await api("PATCH", "/api/me", { profile_cover: css });
+        CacheStore.set("me", me);
+    } catch {}
+    applyProfileCover();
+    closeModal();
+}
+
+async function uploadCustomCover(e) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    if (!hasPremium()) { openPremiumModal(); return; }
+    try {
+        const fd = new FormData();
+        fd.append("file", f);
+        const up = await api("POST", "/api/upload/image", fd, true);
+        const css = `url('${up.url}') center/cover no-repeat`;
+        localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
+        me = await api("PATCH", "/api/me", { profile_cover: css });
+        CacheStore.set("me", me);
+        applyProfileCover();
+        closeModal();
+    } catch (err) { alert(err.message); }
+}
+
+function copyMyPublicId() {
+    const idStr = String(getPublicId(me));
+    const el = document.getElementById("prof-id-line");
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(idStr).then(() => {
+            if (el) {
+                el.textContent = `ID: ${idStr} ✅ Скопировано`;
+                setTimeout(() => { el.textContent = `ID: ${idStr} 📋`; }, 1600);
+            }
+        });
+    } else {
+        prompt("Скопируйте ваш ID:", idStr);
+    }
+}
+
+function formatBirthdayRu(isoDate) {
+    if (!isoDate) return "";
+    const parts = isoDate.split("-");
+    if (parts.length !== 3) return isoDate;
+    const months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+    const mIdx = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    return `${day} ${months[mIdx] || parts[1]} ${parts[0]} г.`;
+}
+
+const _origPaintMeTg = paintMe;
+paintMe = function() {
+    _origPaintMeTg();
+    if (!me) return;
+    applyProfileCover();
+    const idEl = document.getElementById("prof-id-line");
+    if (idEl) idEl.textContent = `ID: ${getPublicId(me)} 📋`;
+
+    const bioVal = me.bio || localStorage.getItem(CACHE_PREFIX + "bio_" + me.id) || "";
+    const bioInp = document.getElementById("edit-bio");
+    if (bioInp) bioInp.value = bioVal;
+
+    const bdayVal = me.birthday || localStorage.getItem(CACHE_PREFIX + "bday_" + me.id) || "";
+    const bdayInp = document.getElementById("edit-bday");
+    if (bdayInp) bdayInp.value = bdayVal;
+
+    const bdayLine = document.getElementById("prof-bday-line");
+    if (bdayLine) {
+        if (bdayVal) {
+            bdayLine.style.display = "block";
+            bdayLine.textContent = "🎂 День рождения: " + formatBirthdayRu(bdayVal);
+        } else {
+            bdayLine.style.display = "none";
+        }
+    }
+};
+
+saveProfile = async function() {
+    try {
+        const display_name = document.getElementById("edit-display").value.trim();
+        const username = document.getElementById("edit-username").value.trim();
+        const bio = document.getElementById("edit-bio")?.value.trim() || "";
+        const birthday = document.getElementById("edit-bday")?.value || "";
+        localStorage.setItem(CACHE_PREFIX + "bio_" + me.id, bio);
+        localStorage.setItem(CACHE_PREFIX + "bday_" + me.id, birthday);
+        me = await api("PATCH", "/api/me", { display_name, username, bio, birthday });
+        CacheStore.set("me", me);
+        paintMe();
+        alert("Профиль сохранён");
+    } catch (err) { alert(err.message); }
+};
+async function openUserProfileModal(username) {
+    if (!username) return;
+    if (username.toLowerCase() === me?.username?.toLowerCase()) {
+        closeModal();
+        switchDock("profile");
+        return;
+    }
+    showModalBox("Профиль", "440px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка профиля...</div>`;
+    try {
+        const u = await api("GET", `/api/users/${encodeURIComponent(username)}/profile`);
+        const isPrem = Boolean(u.is_premium) || u.username.toLowerCase() === SUPER_ADMIN;
+        const letter = u.display_name ? u.display_name.charAt(0).toUpperCase() : "U";
+        const coverBg = u.profile_cover || PROFILE_COVERS[0].css;
+        const statusStr = formatLastSeen(u.last_seen_at, u.online, u.stealth);
+        const pubId = u.public_id || u.id;
+        const gifts = u.gifts || new Array();
+
+        body.innerHTML = `
+            <div class="tg-profile-card" style="margin:-6px -4px 4px">
+                <div class="tg-cover" style="background:${coverBg};height:105px"></div>
+                <div class="hero-ava-wrap" style="margin-top:-44px">
+                    <div class="ava big ${isPrem ? "prem-ring" : ""}" style="margin:0 auto">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
+                </div>
+                <div class="hero-name" style="margin-top:6px"><span class="${getGradClass(u)}">${u.display_name}</span>${renderBadgesHtml(u)}</div>
+                <div class="hero-tag" style="color:${u.online ? "var(--ok)" : "var(--subtext)"}">${statusStr}</div>
+                <div class="prof-quick-actions" style="padding-bottom:4px">
+                    <button type="button" class="prof-pill-btn" style="background:var(--accent);color:#09111e;border:none" onclick="startDmDirectly('${u.username}')">💬 Написать</button>
+                    <button type="button" class="prof-pill-btn" onclick="openSendGiftModal(${u.id}, '${u.display_name.replace(/'/g, "")}')">🎁 Подарок</button>
+                    <button type="button" class="prof-pill-btn" onclick="navigator.clipboard?.writeText('${location.origin}/?dm=${u.username}');alert('Ссылка скопирована')">🔗 Ссылка</button>
+                </div>
+            </div>
+
+            <div class="admin-card" style="gap:8px">
+                ${u.bio ? `<div><div style="font-size:11px;color:var(--accent);font-weight:700">О себе</div><div style="font-size:13.5px;margin-top:2px">${u.bio}</div></div>` : ""}
+                <div>
+                    <div style="font-size:11px;color:var(--accent);font-weight:700">Имя пользователя</div>
+                    <div style="font-size:13.5px;margin-top:2px">@${u.username}</div>
+                </div>
+                <div>
+                    <div style="font-size:11px;color:var(--accent);font-weight:700">ID аккаунта</div>
+                    <div style="font-size:13.5px;margin-top:2px">${pubId}</div>
+                </div>
+                ${u.birthday ? `<div><div style="font-size:11px;color:var(--accent);font-weight:700">День рождения</div><div style="font-size:13.5px;margin-top:2px">🎂 ${formatBirthdayRu(u.birthday)}</div></div>` : ""}
+            </div>
+
+            <div class="admin-card">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span class="card-label" style="margin:0">🎁 Подарки (${gifts.length})</span>
+                    <button type="button" class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="openSendGiftModal(${u.id}, '${u.display_name.replace(/'/g, "")}')">+ Отправить</button>
+                </div>
+                ${gifts.length ? `<div class="gifts-grid">${gifts.map(g => `<div class="gift-card" title="От: ${g.from_display}${g.comment ? " — " + g.comment : ""}"><span class="g-em">${g.gift_emoji}</span><span class="g-nm">${g.gift_name}</span></div>`).join("")}</div>` : `<div style="font-size:12px;color:var(--subtext)">Пока нет подарков — отправьте первый!</div>`}
+            </div>
+        `;
+    } catch {
+        body.innerHTML = `<div class="empty-hint">Не удалось загрузить профиль пользователя</div>`;
+    }
+}
+
+async function startDmDirectly(username) {
+    if (!username || username.toLowerCase() === me.username?.toLowerCase()) return;
+    try {
+        const chat = await api("POST", "/api/chats/dm", { username });
+        closeModal(); switchDock("chats"); await loadChats(); openChat(chat.id);
+    } catch (err) { alert(err.message); }
+}
+
+const _prevOpenChatInfoTg = openChatInfo;
+openChatInfo = async function() {
+    const chat = chats.find(c => c.id === activeChatId);
+    if (chat && chat.type === "dm" && chat.peer) {
+        return openUserProfileModal(chat.peer.username);
+    }
+    return _prevOpenChatInfoTg();
+};
+
+openDmFromInfo = async function(username) {
+    return openUserProfileModal(username);
+};
+/* --- Переключатель ГС <-> Кружочек как в Telegram --- */
+let currentMediaMode = "voice";
+let mediaHoldTimer = null;
+let mediaWasHeld = false;
+
+function setMediaMode(mode) {
+    currentMediaMode = mode;
+    const btn = document.getElementById("media-mode-btn");
+    const vIcon = document.getElementById("icon-mode-voice");
+    const rIcon = document.getElementById("icon-mode-round");
+    if (btn) btn.dataset.mode = mode;
+    if (vIcon) vIcon.style.display = mode === "voice" ? "block" : "none";
+    if (rIcon) rIcon.style.display = mode === "round" ? "block" : "none";
+}
+
+function onMediaHoldStart(e) {
+    if (e.button && e.button !== 0) return;
+    mediaWasHeld = false;
+    clearTimeout(mediaHoldTimer);
+    mediaHoldTimer = setTimeout(() => {
+        mediaWasHeld = true;
+        if (currentMediaMode === "voice") toggleVoiceRecord();
+        else startRoundRecord();
+    }, 260);
+}
+
+function onMediaHoldEnd() {
+    clearTimeout(mediaHoldTimer);
+    if (mediaWasHeld) {
+        if (currentMediaMode === "voice" && mediaRec && mediaRec.state === "recording") {
+            voiceCancelled = false;
+            mediaRec.stop();
+        } else if (currentMediaMode === "round" && roundRec && roundRec.state === "recording") {
+            stopRoundRecord(false);
+        }
+    }
+}
+
+function onMediaModeClick() {
+    if (mediaWasHeld) {
+        mediaWasHeld = false;
+        return;
+    }
+    if (mediaRec && mediaRec.state === "recording") {
+        voiceCancelled = false;
+        mediaRec.stop();
+        return;
+    }
+    setMediaMode(currentMediaMode === "voice" ? "round" : "voice");
+}
+
+startRoundRecord = async function() {
+    if (!activeChatId) return;
+    try {
+        try {
+            roundStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } },
+                audio: true
+            });
+        } catch {
+            roundStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        }
+
+        const overlay = document.getElementById("round-rec-overlay");
+        const vid = document.getElementById("round-preview-vid");
+        vid.srcObject = roundStream;
+        await vid.play().catch(() => {});
+        overlay.style.display = "flex";
+
+        roundChunks = new Array();
+        roundSec = 0;
+        roundCancelled = false;
+        const timerEl = document.getElementById("round-rec-timer");
+        timerEl.textContent = "0:00";
+
+        let mime = "";
+        if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) mime = "video/webm;codecs=vp8,opus";
+        else if (MediaRecorder.isTypeSupported("video/webm")) mime = "video/webm";
+        else if (MediaRecorder.isTypeSupported("video/mp4")) mime = "video/mp4";
+
+        roundRec = mime ? new MediaRecorder(roundStream, { mimeType: mime }) : new MediaRecorder(roundStream);
+        roundRec.ondataavailable = e => { if (e.data && e.data.size > 0) roundChunks.push(e.data); };
+        roundRec.onstop = async () => {
+            clearInterval(roundTimerInt);
+            overlay.style.display = "none";
+            if (roundStream) {
+                roundStream.getTracks().forEach(t => t.stop());
+                roundStream = null;
+            }
+            if (roundCancelled || !roundChunks.length) return;
+
+            const finalType = roundRec.mimeType || "video/webm";
+            const ext = finalType.includes("mp4") ? "mp4" : "webm";
+            const blob = new Blob(roundChunks, { type: finalType });
+            const file = new File([blob], `round_${Date.now()}.${ext}`, { type: finalType });
+
+            try {
+                const fd = new FormData();
+                fd.append("file", file);
+                const up = await api("POST", "/api/upload/round", fd, true);
+                const realMsg = await api("POST", `/api/chats/${activeChatId}/messages`, {
+                    text: "[round]" + up.url,
+                    image_url: "",
+                    reply_to_id: null
+                });
+                messages.push(realMsg);
+                CacheStore.saveChatMsgs(activeChatId, [realMsg]);
+                renderMessages(true);
+                loadChats();
+            } catch (err) {
+                alert("Ошибка отправки кружочка: " + err.message);
+            }
+        };
+
+        roundRec.start(250);
+        roundTimerInt = setInterval(() => {
+            roundSec++;
+            timerEl.textContent = formatVoiceSec(roundSec);
+            if (roundSec >= 60 && roundRec && roundRec.state === "recording") roundRec.stop();
+        }, 1000);
+    } catch (err) {
+        alert("Нет доступа к камере или микрофону: " + (err?.message || "разрешите доступ в браузере"));
+    }
+};
+
+toggleRoundVideo = function(wrap) {
+    const vid = wrap.querySelector("video");
+    const badge = wrap.querySelector(".round-badge");
+    if (!vid) return;
+    if (vid.muted) {
+        vid.muted = false;
+        vid.currentTime = 0;
+        vid.play().catch(() => {});
+        if (badge) badge.textContent = "🔊 Звук вкл";
+    } else if (!vid.paused) {
+        vid.pause();
+        if (badge) badge.textContent = "⏸ Пауза";
+    } else {
+        vid.play().catch(() => {});
+        if (badge) badge.textContent = "🔊 Звук вкл";
+    }
+};
