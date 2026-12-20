@@ -771,3 +771,137 @@ input:focus, textarea:focus { border-color: var(--accent); }
         padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
     }
 }
+/* ==================== ОБНОВЛЕНИЕ v3.6: ГАЛОЧКИ, ПАПКИ ЧАТОВ И ПРОФИЛЬ ==================== */
+
+/* Новая тема: Material Peach */
+[data-theme="material-peach"] {
+    --bg: #121010;
+    --panel: #1b1817;
+    --surface: #262120;
+    --surface-hover: #322b29;
+    --border: rgba(235, 168, 138, 0.16);
+    --text: #f7f1ee;
+    --subtext: #b8a7a0;
+    --accent: #e58e6b;
+    --accent-ink: #1f0e07;
+    --gold: #f5b971;
+    --chat-wall: radial-gradient(circle at 50% 10%, #261d1a 0%, #121010 80%);
+}
+
+/* Синяя галочка верификации (Telegram style) */
+.verified-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    margin-left: 5px;
+    vertical-align: -2px;
+    color: #38bdf8;
+    flex-shrink: 0;
+}
+.verified-badge svg {
+    width: 100%;
+    height: 100%;
+    fill: currentColor;
+}
+
+/* Папки-фильтры (пилюли) под поиском в чатах */
+.folder-pills {
+    display: flex;
+    gap: 6px;
+    padding: 0 14px 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+.folder-pills::-webkit-scrollbar {
+    display: none;
+}
+.folder-pill {
+    padding: 6px 13px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--subtext);
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 0.15s ease;
+}
+.folder-pill:hover {
+    color: var(--text);
+    border-color: var(--accent);
+}
+.folder-pill.active {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+    font-weight: 700;
+}
+
+/* Обновлённый профиль: онлайн-точка, ID и кнопка-ссылка */
+.hero-ava-wrap {
+    position: relative;
+}
+.online-dot-lg {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--ok);
+    border: 3px solid var(--surface);
+}
+.prof-id-line {
+    font-size: 12px;
+    color: var(--subtext);
+    font-variant-numeric: tabular-nums;
+    margin-top: 4px;
+    font-weight: 600;
+}
+.prof-quick-actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 0 14px;
+}
+.prof-pill-btn {
+    flex: 1;
+    max-width: 160px;
+    padding: 8px 12px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.prof-pill-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* Кнопка админ-панели внизу профиля */
+.btn-admin-panel {
+    width: 100%;
+    padding: 13px 16px;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+    color: var(--accent);
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 4px;
+}
+.btn-admin-panel:hover {
+    background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+}
