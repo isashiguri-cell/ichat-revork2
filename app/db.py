@@ -30,9 +30,19 @@ async def init() -> None:
     schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
     async with pool.acquire() as conn:
         await conn.execute("SELECT pg_advisory_lock(7000)")
-        try:
+               try:
             await conn.execute(schema)
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT FALSE")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS public_id BIGINT")
+            await conn.execute("""
+                UPDATE users
+                SET public_id = 10000000 + floor(random() * 89999999)::bigint
+                WHERE public_id IS NULL
+            """)
+            await conn.execute("""
+                ALTER TABLE users
+                ALTER COLUMN public_id SET DEFAULT (10000000 + floor(random() * 89999999)::bigint)
+            """)
             await conn.execute(
                 "UPDATE users SET role = 'admin', status = 'active', verified = TRUE WHERE lower(username) = 'ichat'"
             )
