@@ -1762,3 +1762,110 @@ window.addEventListener("load", () => {
             .catch(() => {});
     }
 });
+/* === ИНФОРМАЦИЯ О ЧАТЕ И УПРАВЛЕНИЕ ОБЩИМ ЧАТОМ В СТИЛЕ TELEGRAM === */
+async function saveChatTitle(chatId) {
+    const inp = document.getElementById("edit-chat-title-inp");
+    const newTitle = inp?.value.trim();
+    if (!newTitle) return;
+    try {
+        await api("PATCH", `/api/chats/${chatId}`, { title: newTitle });
+        await loadChats();
+        openChatInfo();
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+async function openDmFromInfo(username) {
+    if (!username || username.toLowerCase() === me.username?.toLowerCase()) return;
+    try {
+        const chat = await api("POST", "/api/chats/dm", { username });
+        closeModal();
+        switchDock("chats");
+        await loadChats();
+        openChat(chat.id);
+    } catch (err) {
+        alert(err.message);
+    }
+}
+
+openChatInfo = async function() {
+    const chat = chats.find(c => c.id === activeChatId);
+    if (!chat) return;
+    showModalBox(chat.type === "dm" ? "Профиль собеседника" : "Информация о чате", "460px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка данных...</div>`;
+
+    try {
+        const full = await api("GET", `/api/chats/${chat.id}`);
+        const isDm = full.type === "dm";
+        const isGlobal = full.type === "global";
+        const canEdit = (isGlobal && (me.role === "admin" || me.username?.toLowerCase() === "ichat"))
+            || (full.type === "group" && (full.member_role === "owner" || full.member_role === "admin"));
+
+        const avaUrl = isDm && full.peer ? full.peer.avatar_url : full.avatar_url;
+        const letter = (full.title?.[0] || "#").toUpperCase();
+        const verifiedBadge = (isGlobal || full.verified || isUserVerified(full.peer)) ? VERIFIED_SVG : "";
+
+        const subText = isDm && full.peer
+            ? `@${full.peer.username} • ${full.peer.online ? "в сети" : "не в сети"}`
+            : `${full.member_count || 0} участников • ${full.online_count || 0} в сети`;
+
+        const heroHtml = `
+            <div style="text-align:center;padding:8px 0 12px;border-bottom:1px solid var(--border)">
+                <div class="ava big" style="margin:0 auto 10px">${avaUrl ? `<img src="${avaUrl}">` : letter}</div>
+                <div style="font-size:18px;font-weight:800">${full.title}${verifiedBadge}</div>
+                <div style="font-size:13px;color:var(--subtext);margin-top:3px">${subText}</div>
+            </div>
+        `;
+
+        const editHtml = canEdit ? `
+            <div class="admin-card" style="margin-top:4px">
+                <div class="card-label">Управление чатом</div>
+                <div style="display:flex;gap:8px">
+                    <input id="edit-chat-title-inp" type="text" value="${full.title.replace(/"/g, "&quot;")}" maxlength="60" placeholder="Название чата">
+                    <button type="button" class="btn-accent small" onclick="saveChatTitle(${full.id})">Сохранить</button>
+                </div>
+            </div>
+        ` : "";
+
+        const membersHtml = !isDm ? `
+            <div style="font-size:12px;font-weight:700;color:var(--accent);margin-top:6px">УЧАСТНИКИ (${(full.members || []).length})</div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+                ${(full.members || []).map(m => {
+                    const mLetter = (m.display_name?.[0] || "U").toUpperCase();
+                    const vBadge = (m.verified || m.username?.toLowerCase() === "ichat") ? VERIFIED_SVG : "";
+                    const roleTag = m.username?.toLowerCase() === "ichat"
+                        ? `<span style="color:var(--gold);font-size:11px;font-weight:700">владелец</span>`
+                        : (m.role === "admin" || m.role === "owner" ? `<span style="color:var(--accent);font-size:11px">админ</span>` : "");
+                    const statusDot = m.online
+                        ? `<span style="color:var(--ok);font-size:11.5px">в сети</span>`
+                        : `<span style="color:var(--subtext);font-size:11.5px">офлайн</span>`;
+                    return `
+                        <div class="chat-item" style="padding:8px 10px;border-radius:12px;background:var(--surface)" onclick="openDmFromInfo('${m.username}')">
+                            <div class="ava" style="width:38px;height:38px;font-size:15px">${m.avatar_url ? `<img src="${m.avatar_url}">` : mLetter}</div>
+                            <div class="chat-meta">
+                                <div class="chat-top">
+                                    <span class="chat-name" style="font-size:14px">${m.display_name}${vBadge}</span>
+                                    ${roleTag}
+                                </div>
+                                <div class="chat-top" style="margin-top:1px">
+                                    <span class="chat-prev" style="font-size:12px;margin:0">@${m.username}</span>
+                                    ${statusDot}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        ` : "";
+
+        const leaveBtn = full.type === "group"
+            ? `<button type="button" class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть группу</button>`
+            : "";
+
+        body.innerHTML = heroHtml + editHtml + membersHtml + leaveBtn;
+    } catch {
+        body.innerHTML = `<div class="empty-hint">Не удалось загрузить информацию о чате</div>`;
+    }
+};
