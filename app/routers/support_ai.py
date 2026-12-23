@@ -44,6 +44,9 @@ class TicketReplyIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
 async def generate_ai_response(prompt: str, history: list[dict] | None = None) -> str:
+    if not AI_API_KEY:
+        return "ИИ-агент ещё не подключён: администратору нужно добавить ключ AI_API_KEY в настройки сервера."
+
     msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
     for h in (history or [])[-10:]:
         role = h.get("role")
@@ -53,25 +56,15 @@ async def generate_ai_response(prompt: str, history: list[dict] | None = None) -
     if not msgs or msgs[-1].get("content") != prompt:
         msgs.append({"role": "user", "content": prompt})
 
-    if AI_API_KEY:
-        try:
-            async with httpx.AsyncClient(timeout=25.0) as client:
-                res = await client.post(
-                    f"{AI_BASE_URL}/chat/completions",
-                    headers={"Authorization": f"Bearer {AI_API_KEY}", "Content-Type": "application/json"},
-                    json={"model": AI_MODEL, "messages": msgs, "max_tokens": 700, "temperature": 0.7},
-                )
-            if res.status_code == 200:
-                reply = res.json()["choices"][0]["message"]["content"].strip()
-                if reply:
-                    return reply
-        except Exception:
-            pass
-
-    
+    try:
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            res = await client.post(
+                f"{AI_BASE_URL}/chat/completions",
+                headers={"Authorization": f"Bearer {AI_API_KEY}", "Content-Type": "application/json"},
+                json={"model": AI_MODEL, "messages": msgs, "max_tokens": 700, "temperature": 0.7},
+            )
         if res.status_code == 200:
-            data = res.json()
-            reply = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
+            reply = res.json()["choices"][0]["message"]["content"].strip()
             if reply:
                 return reply
     except Exception:
