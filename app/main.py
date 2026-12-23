@@ -25,7 +25,7 @@ async def _keep_alive_bot() -> None:
         ext_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip().rstrip("/")
         if not ext_url:
             port = os.environ.get("PORT", "10000")
-            ext_url = f"http://127.0.0.1:{port}"
+            ext_url = "https://ichat-revork2.onrender.com"
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 r = await client.get(f"{ext_url}/api/healthz")
