@@ -2287,3 +2287,172 @@ toggleRoundVideo = function(wrap) {
         if (badge) badge.textContent = "🔊 Звук вкл";
     }
 };
+/* ==================== iChat 1.2: ФИКС ОБЛОЖЕК ПРОФИЛЯ И КАСТОМНЫЙ ПИКЕР ДАТЫ РОЖДЕНИЯ ==================== */
+const PROFILE_COVERS_V12 = [
+    { name: "Космос 2027", css: "linear-gradient(135deg, #0f3642 0%, #1d4ed8 50%, #311042 100%)" },
+    { name: "Новогодний салют", css: "linear-gradient(135deg, #3b0764 0%, #be123c 55%, #f59e0b 100%)" },
+    { name: "Королевское золото", css: "linear-gradient(135deg, #1c1917 0%, #92400e 50%, #fbbf24 100%)" },
+    { name: "Изумрудный лес", css: "linear-gradient(135deg, #022c22 0%, #047857 55%, #34d399 100%)" },
+    { name: "Кибер-неон", css: "linear-gradient(135deg, #090d16 0%, #6d28d9 50%, #06b6d4 100%)" },
+    { name: "Персиковый закат", css: "linear-gradient(135deg, #431407 0%, #ea580c 55%, #fda4af 100%)" },
+    { name: "Северное сияние", css: "linear-gradient(135deg, #042f2e 0%, #0d9488 50%, #38bdf8 100%)" },
+    { name: "Глубокий графит", css: "linear-gradient(135deg, #0f172a 0%, #334155 50%, #020617 100%)" }
+];
+
+const RU_MONTHS_SHORT = [
+    "Января", "Февраля", "Марта", "Апреля", "Мая", "Июня",
+    "Июля", "Августа", "Сентября", "Октября", "Ноября", "Декабря"
+];
+
+function initCustomBdaySelects() {
+    const dSel = document.getElementById("bday-day");
+    const mSel = document.getElementById("bday-month");
+    const ySel = document.getElementById("bday-year");
+    if (!dSel || !mSel || !ySel || dSel.options.length > 0) return;
+
+    dSel.innerHTML = `<option value="">День</option>` + Array.from({ length: 31 }, (_, i) => {
+        const v = String(i + 1).padStart(2, "0");
+        return `<option value="${v}">${i + 1}</option>`;
+    }).join("");
+
+    mSel.innerHTML = `<option value="">Месяц</option>` + RU_MONTHS_SHORT.map((name, i) => {
+        const v = String(i + 1).padStart(2, "0");
+        return `<option value="${v}">${name}</option>`;
+    }).join("");
+
+    const curYear = new Date().getFullYear();
+    let yHtml = `<option value="">Год</option>`;
+    for (let y = curYear; y >= 1950; y--) {
+        yHtml += `<option value="${y}">${y}</option>`;
+    }
+    ySel.innerHTML = yHtml;
+}
+
+function setCustomBdayValue(isoDate) {
+    initCustomBdaySelects();
+    const dSel = document.getElementById("bday-day");
+    const mSel = document.getElementById("bday-month");
+    const ySel = document.getElementById("bday-year");
+    if (!dSel || !mSel || !ySel) return;
+    if (!isoDate || !isoDate.includes("-")) {
+        dSel.value = ""; mSel.value = ""; ySel.value = "";
+        return;
+    }
+    const [y, m, d] = isoDate.split("-");
+    ySel.value = y || "";
+    mSel.value = m || "";
+    dSel.value = d || "";
+}
+
+function getCustomBdayValue() {
+    const d = document.getElementById("bday-day")?.value || "";
+    const m = document.getElementById("bday-month")?.value || "";
+    const y = document.getElementById("bday-year")?.value || "";
+    if (!d || !m || !y) return "";
+    return `${y}-${m}-${d}`;
+}
+
+function clearCustomBday() {
+    setCustomBdayValue("");
+}
+
+applyProfileCover = function() {
+    if (!me) return;
+    const box = document.getElementById("tg-cover-box");
+    if (!box) return;
+    const cover = me.profile_cover || localStorage.getItem(CACHE_PREFIX + "cover_" + me.id) || PROFILE_COVERS_V12[0].css;
+    box.style.background = cover;
+    box.style.backgroundSize = "cover";
+    box.style.backgroundPosition = "center";
+};
+
+openProfileCoverModal = function() {
+    showModalBox("🎨 Фон (обложка) профиля", "440px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `
+        <div class="card-label">Выберите стиль обложки</div>
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
+            ${PROFILE_COVERS_V12.map((c, idx) => `
+                <div onclick="setPresetCoverV12(${idx})" style="height:56px;border-radius:12px;background:${c.css};cursor:pointer;display:flex;align-items:flex-end;padding:6px 10px;font-size:11.5px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,0.2)">
+                    ${c.name}
+                </div>
+            `).join("")}
+        </div>
+        <label class="btn-accent" style="text-align:center;cursor:pointer;margin-top:8px;display:block">
+            🖼️ Загрузить своё фото на фон 👑
+            <input type="file" accept="image/*" style="display:none" onchange="uploadCustomCoverV12(event)">
+        </label>
+    `;
+};
+
+async function setPresetCoverV12(idx) {
+    const css = PROFILE_COVERS_V12[idx]?.css || PROFILE_COVERS_V12[0].css;
+    localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
+    me.profile_cover = css;
+    applyProfileCover();
+    closeModal();
+    try {
+        me = await api("PATCH", "/api/me", { profile_cover: css });
+        CacheStore.set("me", me);
+        applyProfileCover();
+    } catch {}
+}
+
+async function uploadCustomCoverV12(e) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    if (!hasPremium()) { openPremiumModal(); return; }
+    try {
+        const comp = await compressImageFile(f, 1200, 0.85);
+        const fd = new FormData();
+        fd.append("file", comp, comp.name);
+        const up = await api("POST", "/api/upload/image", fd, true);
+        const css = `url("${up.url}") center / cover no-repeat`;
+        localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
+        me.profile_cover = css;
+        applyProfileCover();
+        closeModal();
+        me = await api("PATCH", "/api/me", { profile_cover: css });
+        CacheStore.set("me", me);
+        applyProfileCover();
+    } catch (err) {
+        alert("Ошибка загрузки фона: " + err.message);
+    }
+}
+
+const _origPaintMeV12 = paintMe;
+paintMe = function() {
+    _origPaintMeV12();
+    if (!me) return;
+    initCustomBdaySelects();
+    applyProfileCover();
+    const bdayVal = me.birthday || localStorage.getItem(CACHE_PREFIX + "bday_" + me.id) || "";
+    setCustomBdayValue(bdayVal);
+
+    const bdayLine = document.getElementById("prof-bday-line");
+    if (bdayLine) {
+        if (bdayVal) {
+            bdayLine.style.display = "block";
+            bdayLine.textContent = "🎂 День рождения: " + formatBirthdayRu(bdayVal);
+        } else {
+            bdayLine.style.display = "none";
+        }
+    }
+};
+
+saveProfile = async function() {
+    try {
+        const display_name = document.getElementById("edit-display").value.trim();
+        const username = document.getElementById("edit-username").value.trim();
+        const bio = document.getElementById("edit-bio")?.value.trim() || "";
+        const birthday = getCustomBdayValue();
+        localStorage.setItem(CACHE_PREFIX + "bio_" + me.id, bio);
+        localStorage.setItem(CACHE_PREFIX + "bday_" + me.id, birthday);
+        me = await api("PATCH", "/api/me", { display_name, username, bio, birthday });
+        CacheStore.set("me", me);
+        paintMe();
+        alert("Профиль сохранён");
+    } catch (err) {
+        alert(err.message);
+    }
+};
