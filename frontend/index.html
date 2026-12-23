@@ -6,19 +6,42 @@
     <meta name="theme-color" id="meta-theme-color" content="#0b101d">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>iChat 1.2 — 2027</title>
+    <title>iChat 1.5 — 2027</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="https://bunny.net|playfair-display:500,700|press-start-2p:400&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=1.2">
+    <link rel="stylesheet" href="/static/style.css?v=1.5">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-canvas"></canvas>
 
+    <div id="pin-lock-screen" class="pin-lock-overlay" style="display:none">
+        <div class="tg-logo">🔒</div>
+        <h2 style="margin:0">Введите код-пароль iChat</h2>
+        <div id="pin-lock-hint" style="font-size:13px;color:var(--subtext)">Защита входа в аккаунт</div>
+        <div class="pin-dots" id="pin-dots">
+            <span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span><span class="pin-dot"></span>
+        </div>
+        <div class="pin-pad">
+            <button type="button" class="pin-key" onclick="pressPinKey('1')">1</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('2')">2</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('3')">3</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('4')">4</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('5')">5</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('6')">6</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('7')">7</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('8')">8</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('9')">9</button>
+            <button type="button" class="pin-key" style="font-size:13px" onclick="resetPinForgot()">Сброс</button>
+            <button type="button" class="pin-key" onclick="pressPinKey('0')">0</button>
+            <button type="button" class="pin-key" onclick="pressPinBack()">⌫</button>
+        </div>
+    </div>
+
     <div id="auth-screen" class="auth-wrap">
         <div class="auth-card">
-            <div class="ny-badge">РЕЛИЗ iChat 1.2</div>
+            <div class="ny-badge">РЕЛИЗ iChat 1.5</div>
             <div class="tg-logo">iC</div>
-            <h1>iChat <span class="gold-text">1.2</span></h1>
+            <h1>iChat <span class="gold-text">1.5</span></h1>
             <p class="auth-sub">Мессенджер нового поколения</p>
 
             <div class="seg-tabs">
@@ -49,7 +72,7 @@
             <button type="button" class="btn-tg-login" onclick="loginWithTelegram()">Войти через Telegram</button>
 
             <p class="thanks-note">
-                Спасибо <a href="https://riddy.pages.dev" target="_blank" rel="noopener">riddy (https://riddy.pages.dev)</a> за обеспечение серверов хранения
+                Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения
             </p>
         </div>
     </div>
@@ -92,10 +115,11 @@
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
-                        <h2>iChat <span class="gold-pill">1.2</span></h2>
+                        <h2>iChat <span class="gold-pill">1.5</span></h2>
                         <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
                     </div>
                     <div class="top-actions">
+                        <button class="circle-action" title="Избранное (Saved Messages)" onclick="openSavedMessagesChat()">🔖</button>
                         <button class="circle-action" id="push-btn" title="Уведомления и звук" onclick="requestPushAndSound()">🔔</button>
                         <button class="circle-action" title="Создать группу или канал" onclick="openGroupModal()">
                             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
@@ -103,6 +127,7 @@
                     </div>
                 </header>
                 <div id="ny-countdown" class="ny-countdown">До Нового 2027 года...</div>
+                <div id="stories-bar" class="stories-bar"></div>
                 <div class="search-wrap">
                     <input id="search-input" type="text" placeholder="Поиск чатов, каналов и @людей..." oninput="onSearch()">
                 </div>
@@ -132,7 +157,7 @@
             </section>
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Обновления <span class="gold-pill">1.2</span></h2>
+                    <h2>Обновления <span class="gold-pill">1.5</span></h2>
                 </header>
                 <div class="scroll-area custom-pad">
                     <div id="update-admin-box" class="card-block" style="display:none">
@@ -147,10 +172,18 @@
 
             <section id="view-custom" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Дизайн</h2>
+                    <h2>Дизайн и Защита</h2>
                     <button type="button" class="btn-ghost" onclick="resetCustom()">Сбросить</button>
                 </header>
                 <div class="scroll-area custom-pad">
+                    <div class="card-block">
+                        <div class="card-label">🔒 Код-пароль на вход (App Lock)</div>
+                        <div class="custom-color-row">
+                            <span id="pin-status-lbl">Код-пароль не установлен</span>
+                            <button type="button" class="btn-accent small" onclick="setupAppPinCode()">Настроить PIN</button>
+                        </div>
+                    </div>
+
                     <div class="card-block">
                         <div class="card-label">Темы оформления</div>
                         <div class="theme-grid">
@@ -204,7 +237,7 @@
                     </div>
                 </div>
             </section>
-                       <section id="view-profile" class="tab-view" style="display:none">
+            <section id="view-profile" class="tab-view" style="display:none">
                 <header class="top-bar">
                     <h2>Мой профиль</h2>
                     <button type="button" class="btn-ghost" style="font-size:12.5px;padding:6px 12px" onclick="openProfileCoverModal()">🎨 Фон</button>
@@ -215,13 +248,11 @@
                             <button type="button" class="tg-cover-btn" onclick="openProfileCoverModal()">🎨 Изменить фон</button>
                         </div>
                         <div class="tg-hero-body">
-                            <label class="tg-hero-ava-box" title="Сменить фото профиля">
-                                                         <div class="tg-hero-ava-box" onclick="document.getElementById('prof-ava-input').click()" title="Сменить фото профиля">
+                            <div class="tg-hero-ava-box" onclick="document.getElementById('prof-ava-input').click()" title="Сменить фото профиля">
                                 <div id="prof-ava" class="ava big">U</div>
                                 <span class="tg-ava-badge">📷</span>
                             </div>
                             <input id="prof-ava-input" type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
-                            </label>
                             <div id="prof-name-title" class="tg-hero-name">Пользователь</div>
                             <div id="prof-tag-sub" class="tg-hero-status">в сети</div>
 
@@ -348,10 +379,19 @@
                             <div id="chat-sub" class="head-sub">в сети</div>
                         </div>
                     </div>
-                    <button type="button" class="icon-btn" title="Инфо о чате / канале" onclick="openChatInfo()">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                    </button>
+                    <div style="display:flex;align-items:center;gap:4px">
+                        <button type="button" class="icon-btn" title="Поиск по переписке" onclick="toggleChatSearch()">🔍</button>
+                        <button type="button" class="icon-btn" title="Инфо о чате / канале" onclick="openChatInfo()">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                        </button>
+                    </div>
                 </header>
+
+                <div id="chat-search-bar" class="chat-search-bar" style="display:none">
+                    <input id="chat-search-inp" type="text" placeholder="Поиск по сообщениям в этом чате..." oninput="filterChatMessages()">
+                    <span id="chat-search-count" style="font-size:12px;color:var(--subtext)"></span>
+                    <button type="button" class="btn-ghost" onclick="toggleChatSearch(false)">✕</button>
+                </div>
 
                 <div id="pinned-bar" class="pinned-bar" style="display:none" onclick="scrollToPinnedMsg()">
                     <div class="pinned-bar-left">
@@ -404,6 +444,7 @@
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                             <input id="file-inp" type="file" accept="image/*" style="display:none" onchange="onFileSelect(event)">
                         </label>
+                        <button type="button" class="icon-btn" title="Создать опрос" onclick="openPollModal()">📊</button>
                         <button type="button" class="icon-btn" title="Эмодзи" onclick="toggleEmojiPicker()">☺</button>
                         <button type="button" id="sticker-btn" class="icon-btn" title="Стикеры (iChat Premium)" onclick="toggleStickerPicker()">🎭</button>
                         <input id="msg-inp" type="text" placeholder="Сообщение..." autocomplete="off" oninput="sendTypingEvent()">
@@ -429,6 +470,8 @@
         </div>
     </div>
 
+    <div id="story-viewer" class="story-viewer-bg" style="display:none" onclick="if(event.target===this)closeStoryViewer()"></div>
+
     <div id="modal-bg" class="modal-bg" style="display:none" onclick="if(event.target===this)closeModal()">
         <div class="modal-card">
             <div class="modal-head">
@@ -443,6 +486,6 @@
         <img id="lightbox-img" src="" alt="">
     </div>
 
-    <script src="/static/app.js?v=1.2"></script>
+    <script src="/static/app.js?v=1.5"></script>
 </body>
 </html>
