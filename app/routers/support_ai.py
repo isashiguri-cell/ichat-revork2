@@ -12,7 +12,7 @@ from ..realtime import manager
 router = APIRouter(prefix="/api", tags=["support_ai"])
 
 AI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip() or os.environ.get("AI_API_KEY", "").strip()
-AI_BASE_URL = os.environ.get("AI_BASE_URL", "https://openai.com" + "/v1").strip().rstrip("/")
+AI_BASE_URL = os.environ.get("AI_BASE_URL", "https://api.openai.com" + "/v1").strip().rstrip("/")
 AI_MODEL = os.environ.get("AI_MODEL", "gpt-4o-mini").strip()
 
 SYSTEM_PROMPT = (
@@ -68,13 +68,7 @@ async def generate_ai_response(prompt: str, history: list[dict] | None = None) -
         except Exception:
             pass
 
-    try:
-        async with httpx.AsyncClient(timeout=25.0) as client:
-            res = await client.post(
-                "https://pollinations.ai" + "/openai",
-                headers={"Content-Type": "application/json"},
-                json={"model": "openai", "messages": msgs, "seed": 42},
-            )
+    
         if res.status_code == 200:
             data = res.json()
             reply = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
