@@ -3204,3 +3204,161 @@ renderAdminUsers = async function() {
         `;
     } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
 };
+/* ==================== ОБНОВЛЁННАЯ АДМИН-ПАНЕЛЬ И ПРОМОКОДЫ (SVG DASHBOARD) ==================== */
+const ADM_ICONS = {
+    users: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+    shield: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+    ticket: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>`,
+    crown: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>`,
+    snow: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"/></svg>`,
+    ban: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>`,
+    copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`
+};
+
+openAdminModal = function() {
+    showModalBox("Центр управления (Админ-панель)", "680px");
+    const isSuper = me?.username?.toLowerCase() === SUPER_ADMIN;
+    document.getElementById("modal-body").innerHTML = `
+        <div class="seg-tabs">
+            <button id="adm-t-users" class="active adm-svg-btn" style="justify-content:center" onclick="switchAdmTab('users')">${ADM_ICONS.users}<span>Пользователи</span></button>
+            <button id="adm-t-ips" class="adm-svg-btn" style="justify-content:center" onclick="switchAdmTab('ips')">${ADM_ICONS.shield}<span>Баны по IP</span></button>
+            ${isSuper ? `<button id="adm-t-promos" class="adm-svg-btn" style="justify-content:center" onclick="switchAdmTab('promos')">${ADM_ICONS.ticket}<span>Промокоды</span></button>` : ""}
+        </div>
+        <div id="admin-content"></div>
+    `;
+    renderAdminUsers();
+};
+
+renderAdminUsers = async function() {
+    const box = document.getElementById("admin-content");
+    try {
+        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
+        const isSuperViewer = me.username?.toLowerCase() === SUPER_ADMIN;
+        const dotOn = `<svg width="9" height="9" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#22c55e"/></svg>`;
+        const dotOff = `<svg width="9" height="9" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#64748b"/></svg>`;
+
+        box.innerHTML = `
+            <div class="admin-stats">
+                <div class="admin-card"><b>${users.length}</b><span>Всего аккаунтов</span></div>
+                <div class="admin-card"><b>${users.filter(u => u.online).length}</b><span>Сейчас в сети</span></div>
+                <div class="admin-card"><b>${users.filter(u => u.is_premium).length}</b><span>С подпиской Premium</span></div>
+            </div>
+            <input type="text" placeholder="Поиск пользователя по @username или имени..." value="${adminQuery}" oninput="adminQuery=this.value;clearTimeout(admSearchTimer);admSearchTimer=setTimeout(renderAdminUsers,300)">
+            ${users.map(u => {
+                const isTargetSuper = u.username?.toLowerCase() === SUPER_ADMIN;
+                const letter = u.display_name ? u.display_name.charAt(0).toUpperCase() : "U";
+                return `
+                    <div class="admin-card">
+                        <div class="adm-user-row">
+                            <div class="adm-user-left">
+                                <div class="ava" style="width:38px;height:38px;font-size:15px">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
+                                <div style="min-width:0">
+                                    <div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.display_name} ${renderBadgesHtml(u)}</div>
+                                    <div style="font-size:12px;color:var(--subtext)">@${u.username} • ID: ${u.public_id || u.id}</div>
+                                </div>
+                            </div>
+                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:${u.status === "banned" ? "var(--danger)" : (u.online ? "var(--ok)" : "var(--subtext)")}">
+                                ${u.online ? dotOn : dotOff} ${u.status === "active" ? (u.online ? "В сети" : "Офлайн") : u.status}
+                            </span>
+                        </div>
+                        <div class="admin-btns">
+                            ${u.id !== me.id && !isTargetSuper ? `
+                                ${isSuperViewer ? `
+                                    <button class="btn-ghost adm-svg-btn" style="color:#fbbf24" onclick="admSetPremium(${u.id}, ${u.is_premium ? 0 : 30})">${ADM_ICONS.crown}<span>${u.is_premium ? "Снять Premium" : "Выдать Premium (30д)"}</span></button>
+                                    <button class="btn-ghost adm-svg-btn" onclick="admSetVerify(${u.id}, ${!u.verified})">${ADM_ICONS.check}<span>${u.verified ? "Снять галочку" : "Галочка"}</span></button>
+                                ` : ""}
+                                <button class="btn-ghost adm-svg-btn" onclick="admSetStatus(${u.id}, '${u.status === "frozen" ? "active" : "frozen"}')">${ADM_ICONS.snow}<span>${u.status === "frozen" ? "Разморозить" : "Заморозить"}</span></button>
+                                <button class="btn-ghost adm-svg-btn" style="color:var(--danger)" onclick="admSetStatus(${u.id}, '${u.status === "banned" ? "active" : "banned"}')">${ADM_ICONS.ban}<span>${u.status === "banned" ? "Разбанить" : "Бан"}</span></button>
+                                ${isSuperViewer ? `<button class="btn-ghost adm-svg-btn" onclick="admSetRole(${u.id}, '${u.role === "admin" ? "user" : "admin"}')">${ADM_ICONS.shield}<span>${u.role === "admin" ? "Снять админа" : "Сделать админом"}</span></button>` : ""}
+                            ` : `<span style="font-size:12px;color:var(--subtext)">${isTargetSuper ? "Создатель iChat" : "Ваш аккаунт"}</span>`}
+                        </div>
+                    </div>
+                `;
+            }).join("")}
+        `;
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+};
+renderAdminIps = async function() {
+    const box = document.getElementById("admin-content");
+    const ips = await api("GET", "/api/admin/ips");
+    box.innerHTML = `
+        <div class="admin-card adm-promo-form">
+            <div class="card-label">Заблокировать IP-адрес</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input id="ban-ip-val" placeholder="Например: 185.185.149.154" style="flex:1;min-width:150px">
+                <input id="ban-ip-why" placeholder="Причина блокировки" style="flex:1;min-width:150px">
+                <button class="btn-accent small adm-svg-btn" onclick="admBanIp()">${ADM_ICONS.ban}<span>Забанить IP</span></button>
+            </div>
+        </div>
+        ${ips.length ? ips.map(x => `
+            <div class="admin-card">
+                <div class="chat-top">
+                    <b>${x.ip}</b>
+                    <button class="btn-ghost adm-svg-btn" onclick="admUnbanIp('${x.ip}')">${ADM_ICONS.trash}<span>Разблокировать</span></button>
+                </div>
+                <div style="font-size:12px;color:var(--subtext)">${x.reason || "Причина не указана"}</div>
+            </div>
+        `).join("") : `<div class="empty-hint">Заблокированных IP-адресов пока нет</div>`}
+    `;
+};
+
+function generateRandomPromoCode() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let res = "ICHAT";
+    for (let i = 0; i < 5; i++) res += chars[Math.floor(Math.random() * chars.length)];
+    const inp = document.getElementById("new-promo-code");
+    if (inp) inp.value = res;
+}
+
+renderAdminPromos = async function() {
+    const box = document.getElementById("admin-content");
+    const promos = await api("GET", "/api/admin/promos");
+    box.innerHTML = `
+        <div class="admin-card adm-promo-form">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <span class="card-label" style="margin:0">Создать промокод на iChat Premium</span>
+                <button type="button" class="adm-preset-chip" onclick="generateRandomPromoCode()">Сгенерировать код</button>
+            </div>
+            <div class="adm-promo-grid">
+                <div class="adm-field-box">
+                    <label>Код промокода</label>
+                    <input id="new-promo-code" placeholder="RELEASE15" style="text-transform:uppercase;font-weight:700">
+                </div>
+                <div class="adm-field-box">
+                    <label>Срок (дней)</label>
+                    <input id="new-promo-days" type="number" min="1" value="30">
+                </div>
+                <div class="adm-field-box">
+                    <label>Активаций (чел.)</label>
+                    <input id="new-promo-uses" type="number" min="1" value="1">
+                </div>
+            </div>
+            <div class="adm-presets-row">
+                <span style="font-size:11.5px;color:var(--subtext)">Быстрый срок:</span>
+                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='7'">7 дней</button>
+                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='30'">30 дней</button>
+                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='90'">90 дней</button>
+                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='36500'">Навсегда</button>
+            </div>
+            <button type="button" class="btn-accent adm-svg-btn" style="justify-content:center" onclick="admCreatePromo()">${ADM_ICONS.ticket}<span>Создать промокод</span></button>
+        </div>
+
+        <div class="card-label" style="margin-top:4px">Активные промокоды (${promos.length})</div>
+        ${promos.length ? promos.map(p => `
+            <div class="admin-card">
+                <div class="chat-top">
+                    <div style="display:flex;align-items:center;gap:8px">
+                        <b style="font-size:15px;letter-spacing:0.6px;color:var(--accent)">${p.code}</b>
+                        <button type="button" class="btn-ghost adm-svg-btn" style="padding:3px 8px;font-size:11px" onclick="navigator.clipboard?.writeText('${p.code}');this.textContent='Скопировано'">${ADM_ICONS.copy}<span>Копировать</span></button>
+                    </div>
+                    <button type="button" class="btn-ghost adm-svg-btn" style="color:var(--danger)" onclick="admDeletePromo('${p.code}')">${ADM_ICONS.trash}<span>Удалить</span></button>
+                </div>
+                <div style="font-size:12.5px;color:var(--subtext)">
+                    Даёт подписку на <b>${p.days >= 36500 ? "навсегда" : p.days + " дн."}</b> • Осталось активаций: <b>${p.uses_left}</b> (1 на IP и аккаунт)
+                </div>
+            </div>
+        `).join("") : `<div class="empty-hint">Активных промокодов пока нет</div>`}
+    `;
+};
