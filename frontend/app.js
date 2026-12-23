@@ -3007,3 +3007,200 @@ connectWS = function() {
         if (prev) await prev.call(this, e);
     };
 };
+/* ==================== iOS TELEGRAM COMPOSER & SVG ADMIN PANEL ==================== */
+function toggleIosAttach() {
+    const sheet = document.getElementById("ios-attach-sheet");
+    if (!sheet) return;
+    sheet.style.display = sheet.style.display === "none" ? "flex" : "none";
+}
+
+function closeIosAttach() {
+    const sheet = document.getElementById("ios-attach-sheet");
+    if (sheet) sheet.style.display = "none";
+}
+
+function updateIosActionBtn() {
+    const inp = document.getElementById("msg-inp");
+    const hasText = Boolean((inp?.value || "").trim());
+    const hasFile = Boolean(attachFile);
+    const sendBtn = document.getElementById("send-btn");
+    const modeBtn = document.getElementById("media-mode-btn");
+    if (!sendBtn || !modeBtn) return;
+
+    if (hasText || hasFile || editMsg) {
+        sendBtn.style.display = "flex";
+        modeBtn.style.display = "none";
+    } else {
+        sendBtn.style.display = "none";
+        modeBtn.style.display = "flex";
+    }
+}
+
+function onIosComposerInput() {
+    sendTypingEvent();
+    updateIosActionBtn();
+}
+
+function toggleIosMediaTray() {
+    closeIosAttach();
+    const emoPop = document.getElementById("emoji-pop");
+    const stPop = document.getElementById("sticker-pop");
+    const isAnyOpen = (emoPop && emoPop.style.display !== "none") || (stPop && stPop.style.display !== "none");
+    if (isAnyOpen) {
+        if (emoPop) emoPop.style.display = "none";
+        if (stPop) stPop.style.display = "none";
+        return;
+    }
+    toggleEmojiPicker();
+    if (emoPop && !emoPop.querySelector(".ios-tray-tabs")) {
+        const tabs = document.createElement("div");
+        tabs.className = "ios-tray-tabs";
+        tabs.style.cssText = "grid-column:1/-1;display:flex;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--border);margin-bottom:4px";
+        tabs.innerHTML = `
+            <button type="button" class="btn-accent small" style="flex:1" onclick="document.getElementById('sticker-pop').style.display='none';document.getElementById('emoji-pop').style.display='grid'">Эмодзи</button>
+            <button type="button" class="btn-ghost" style="flex:1" onclick="document.getElementById('emoji-pop').style.display='none';toggleStickerPicker()">Стикеры</button>
+        `;
+        emoPop.prepend(tabs);
+    }
+}
+
+const _origOnFileSelectIos = onFileSelect;
+onFileSelect = function(e) {
+    _origOnFileSelectIos(e);
+    updateIosActionBtn();
+};
+
+const _origClearAttachIos = clearAttach;
+clearAttach = function() {
+    _origClearAttachIos();
+    updateIosActionBtn();
+};
+
+const _origStartEditIos = startEdit;
+startEdit = function(m) {
+    _origStartEditIos(m);
+    updateIosActionBtn();
+};
+
+const _origCancelCtxIos = cancelCtx;
+cancelCtx = function() {
+    _origCancelCtxIos();
+    updateIosActionBtn();
+};
+
+const _origSendMessageIos = sendMessage;
+sendMessage = async function(e) {
+    e.preventDefault();
+    closeIosAttach();
+    if (attachFile && attachFile.type && attachFile.type.startsWith("video/")) {
+        const vidFile = attachFile;
+        const captionText = document.getElementById("msg-inp")?.value.trim() || "";
+        const chatId = activeChatId;
+        document.getElementById("msg-inp").value = "";
+        clearAttach();
+        cancelCtx();
+        updateIosActionBtn();
+        try {
+            const fd = new FormData();
+            fd.append("file", vidFile);
+            const up = await api("POST", "/api/upload/video", fd, true);
+            const msgPayload = captionText ? `[video]${up.url}\n${captionText}` : `[video]${up.url}`;
+            const realMsg = await api("POST", `/api/chats/${chatId}/messages`, {
+                text: msgPayload,
+                image_url: "",
+                reply_to_id: null
+            });
+            messages.push(realMsg);
+            CacheStore.saveChatMsgs(chatId, [realMsg]);
+            renderMessages(true);
+            loadChats();
+        } catch (err) {
+            alert("Ошибка отправки видео: " + err.message);
+        }
+        return;
+    }
+    await _origSendMessageIos(e);
+    updateIosActionBtn();
+};
+
+const _origRenderMessagesIosVideo = renderMessages;
+renderMessages = function(scrollBottom = false) {
+    _origRenderMessagesIosVideo(scrollBottom);
+    const list = document.getElementById("msg-list");
+    if (!list) return;
+    messages.forEach(m => {
+        if (m.deleted || !m.text || !m.text.startsWith("[video]")) return;
+        const row = list.querySelector(`.msg-row[data-mid="${m.id}"]`);
+        const bubble = row?.querySelector(".bubble");
+        if (!bubble) return;
+        const div = Array.from(bubble.children).find(el => el.textContent.startsWith("[video]"));
+        if (!div) return;
+        const lines = m.text.slice(7).split("\n");
+        const vUrl = lines[0].trim();
+        const cap = lines.slice(1).join("\n").trim();
+        div.innerHTML = `<video class="chat-video-msg" src="${vUrl}" controls playsinline preload="metadata"></video>${cap ? `<div>${cap}</div>` : ""}`;
+    });
+};
+
+document.addEventListener("click", e => {
+    const sheet = document.getElementById("ios-attach-sheet");
+    if (sheet && sheet.style.display !== "none" && !e.target.closest("#ios-attach-sheet") && !e.target.closest(".ios-clip-btn")) {
+        sheet.style.display = "none";
+    }
+});
+
+/* --- Админ-панель со строгими SVG-иконками --- */
+openAdminModal = function() {
+    showModalBox("Центр управления (Админ-панель)", "680px");
+    const isSuper = me?.username?.toLowerCase() === SUPER_ADMIN;
+    document.getElementById("modal-body").innerHTML = `
+        <div class="seg-tabs">
+            <button id="adm-t-users" class="active" onclick="switchAdmTab('users')">Пользователи</button>
+            <button id="adm-t-ips" onclick="switchAdmTab('ips')">Баны по IP</button>
+            ${isSuper ? `<button id="adm-t-promos" onclick="switchAdmTab('promos')">Промокоды</button>` : ""}
+        </div>
+        <div id="admin-content"></div>
+    `;
+    renderAdminUsers();
+};
+
+renderAdminUsers = async function() {
+    const box = document.getElementById("admin-content");
+    try {
+        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
+        const isSuperViewer = me.username?.toLowerCase() === SUPER_ADMIN;
+        const dotOn = `<svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#22c55e"/></svg>`;
+        const dotOff = `<svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#64748b"/></svg>`;
+
+        box.innerHTML = `
+            <div class="admin-stats">
+                <div class="admin-card"><b>${users.length}</b><span>Аккаунтов</span></div>
+                <div class="admin-card"><b>${users.filter(u => u.online).length}</b><span>В сети</span></div>
+                <div class="admin-card"><b>${users.filter(u => u.is_premium).length}</b><span>Premium</span></div>
+            </div>
+            <input type="text" placeholder="Поиск по нику..." value="${adminQuery}" oninput="adminQuery=this.value;clearTimeout(admSearchTimer);admSearchTimer=setTimeout(renderAdminUsers,300)">
+            ${users.map(u => {
+                const isTargetSuper = u.username?.toLowerCase() === SUPER_ADMIN;
+                return `
+                    <div class="admin-card">
+                        <div class="chat-top">
+                            <span><b>${u.display_name}</b> (@${u.username}) ${renderBadgesHtml(u)}</span>
+                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px">${u.online ? dotOn : dotOff} ${u.status}</span>
+                        </div>
+                        <div class="admin-btns">
+                            ${u.id !== me.id && !isTargetSuper ? `
+                                ${isSuperViewer ? `
+                                    <button class="btn-ghost" style="color:#fbbf24" onclick="admSetPremium(${u.id}, ${u.is_premium ? 0 : 30})">${u.is_premium ? "Снять Premium" : "Выдать Premium (30д)"}</button>
+                                    <button class="btn-ghost" onclick="admSetVerify(${u.id}, ${!u.verified})">${u.verified ? "Снять галочку" : "Выдать галочку"}</button>
+                                ` : ""}
+                                <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "frozen" ? "active" : "frozen"}')">${u.status === "frozen" ? "Разморозить" : "Заморозить"}</button>
+                                <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "banned" ? "active" : "banned"}')">${u.status === "banned" ? "Разбанить" : "Бан"}</button>
+                                ${isSuperViewer ? `<button class="btn-ghost" onclick="admSetRole(${u.id}, '${u.role === "admin" ? "user" : "admin"}')">${u.role === "admin" ? "Снять админа" : "Сделать админом"}</button>` : ""}
+                            ` : `${isTargetSuper ? "Главный администратор" : "Это вы"}`}
+                        </div>
+                    </div>
+                `;
+            }).join("")}
+        `;
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+};
