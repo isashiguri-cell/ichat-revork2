@@ -1,4 +1,4 @@
-"""Подключение к PostgreSQL (пул asyncpg) и схема релиза iChat 1.0."""
+"""Подключение к PostgreSQL (пул asyncpg) и схема релиза iChat 1.5."""
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -51,7 +51,7 @@ async def init() -> None:
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday TEXT NOT NULL DEFAULT ''")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_cover TEXT NOT NULL DEFAULT ''")
 
-            # Поля Релиза 1.0: Каналы, Группы, Описание и Закреплённые сообщения
+            # Поля Каналов, Групп, Описания и Закреплённых сообщений
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''")
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS username TEXT")
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS is_channel BOOLEAN NOT NULL DEFAULT FALSE")
@@ -67,7 +67,7 @@ async def init() -> None:
                 SET is_channel = TRUE,
                     pinned_message_id = NULL,
                     title = CASE WHEN title = 'Общий чат' OR title = '' THEN 'iChat Official' ELSE title END,
-                    description = CASE WHEN description = '' THEN 'Главный официальный канал iChat 1.0. Новости, обновления и анонсы от создателя.' ELSE description END
+                    description = CASE WHEN description = '' THEN 'Главный официальный канал iChat. Новости, обновления и анонсы от создателя.' ELSE description END
                 WHERE type = 'global'
             """)
 
@@ -130,6 +130,48 @@ async def init() -> None:
                     gift_name TEXT NOT NULL,
                     comment TEXT NOT NULL DEFAULT '',
                     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+
+            # Таблицы Релиза 1.5: Истории (Stories 24ч) и Опросы (Polls)
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS user_stories (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    media_url TEXT NOT NULL,
+                    caption TEXT NOT NULL DEFAULT '',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '24 hours')
+                )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS story_views (
+                    story_id BIGINT NOT NULL REFERENCES user_stories(id) ON DELETE CASCADE,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    viewed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (story_id, user_id)
+                )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS polls (
+                    id BIGSERIAL PRIMARY KEY,
+                    chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                    creator_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    question TEXT NOT NULL,
+                    options JSONB NOT NULL,
+                    is_anonymous BOOLEAN NOT NULL DEFAULT TRUE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS poll_votes (
+                    poll_id BIGINT NOT NULL REFERENCES polls(id) ON DELETE CASCADE,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    option_idx INT NOT NULL,
+                    PRIMARY KEY (poll_id, user_id)
                 )
             """)
         finally:
