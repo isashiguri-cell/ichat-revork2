@@ -3362,3 +3362,312 @@ renderAdminPromos = async function() {
         `).join("") : `<div class="empty-hint">Активных промокодов пока нет</div>`}
     `;
 };
+/* ==================== iChat 3.0: ЛОКАЛЬНЫЙ ИИ-АГЕНТ, СЛУЖБА ПОДДЕРЖКИ И ЧЕРНОВИКИ ==================== */
+const SVG_AI_BOT = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>`;
+const SVG_HEADSET = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>`;
+
+function getLocalAiHistory() {
+    if (!me) return new Array();
+    return CacheStore.get("local_ai_chat_" + me.id, new Array());
+}
+
+function saveLocalAiHistory(list) {
+    if (!me) return;
+    CacheStore.set("local_ai_chat_" + me.id, list.slice(-50));
+}
+
+function openLocalAiChatModal() {
+    showModalBox("iChat AI — Персональный ИИ-агент", "500px");
+    renderLocalAiModalBody();
+}
+
+function renderLocalAiModalBody() {
+    const body = document.getElementById("modal-body");
+    if (!body) return;
+    const hist = getLocalAiHistory();
+    body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:12px;color:var(--subtext)">Локальный чат • История хранится только на вашем устройстве</span>
+            <button type="button" class="btn-ghost" style="font-size:11px;padding:3px 8px" onclick="clearLocalAiHistory()">Очистить</button>
+        </div>
+        <div id="local-ai-feed" style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:8px;background:var(--surface);border-radius:14px;border:1px solid var(--border)">
+            <div class="support-msg-item ai">Привет, <b>${me?.display_name || "друг"}</b>! Я твой персональный ИИ-агент <b>iChat AI</b>. Спроси меня о чём угодно или попроси написать текст.</div>
+            ${hist.map(m => `<div class="support-msg-item ${m.role === "user" ? "user" : "ai"}">${m.content.replace(/\n/g, "<br>")}</div>`).join("")}
+        </div>
+        <form onsubmit="sendLocalAiPrompt(event)" style="display:flex;gap:8px">
+            <input id="local-ai-inp" type="text" placeholder="Напишите запрос ИИ-агенту..." autocomplete="off" style="flex:1">
+            <button type="submit" id="local-ai-send" class="btn-accent small">Отправить</button>
+        </form>
+    `;
+    const feed = document.getElementById("local-ai-feed");
+    if (feed) feed.scrollTop = feed.scrollHeight;
+}
+
+function clearLocalAiHistory() {
+    saveLocalAiHistory(new Array());
+    renderLocalAiModalBody();
+}
+
+async function sendLocalAiPrompt(e) {
+    e.preventDefault();
+    const inp = document.getElementById("local-ai-inp");
+    const btn = document.getElementById("local-ai-send");
+    const text = (inp?.value || "").trim();
+    if (!text) return;
+    inp.value = "";
+    if (btn) btn.disabled = true;
+
+    const hist = getLocalAiHistory();
+    hist.push({ role: "user", content: text });
+    saveLocalAiHistory(hist);
+    renderLocalAiModalBody();
+
+    try {
+        const res = await api("POST", "/api/ai/chat", { prompt: text, history: hist.slice(-8) });
+        hist.push({ role: "assistant", content: res.reply });
+        saveLocalAiHistory(hist);
+        renderLocalAiModalBody();
+    } catch (err) {
+        hist.push({ role: "assistant", content: "Ошибка связи с ИИ: " + err.message });
+        saveLocalAiHistory(hist);
+        renderLocalAiModalBody();
+    }
+}
+
+/* --- Авточерновики (Drafts) и Закрепление чатов сверху --- */
+function getPinnedChatIds() {
+    if (!me) return new Array();
+    return CacheStore.get("pinned_chats_" + me.id, new Array());
+}
+
+function togglePinChatLocal(chatId, e) {
+    if (e) e.stopPropagation();
+    let list = getPinnedChatIds();
+    if (list.includes(chatId)) list = list.filter(id => id !== chatId);
+    else list.unshift(chatId);
+    CacheStore.set("pinned_chats_" + me.id, list);
+    renderChatList();
+}
+
+const _origOpenChatV30 = openChat;
+openChat = async function(chatId) {
+    const prevId = activeChatId;
+    const prevText = document.getElementById("msg-inp")?.value || "";
+    if (prevId && me) {
+        if (prevText.trim()) localStorage.setItem(CACHE_PREFIX + "draft_" + me.id + "_" + prevId, prevText);
+        else localStorage.removeItem(CACHE_PREFIX + "draft_" + me.id + "_" + prevId);
+    }
+    await _origOpenChatV30(chatId);
+    const savedDraft = me ? (localStorage.getItem(CACHE_PREFIX + "draft_" + me.id + "_" + chatId) || "") : "";
+    const inp = document.getElementById("msg-inp");
+    if (inp) {
+        inp.value = savedDraft;
+        if (typeof updateIosActionBtn === "function") updateIosActionBtn();
+    }
+    renderChatList();
+};
+
+const _origRenderChatListV30 = renderChatList;
+renderChatList = function() {
+    const pinnedIds = getPinnedChatIds();
+    chats.sort((a, b) => {
+        const pa = pinnedIds.includes(a.id) ? 1 : 0;
+        const pb = pinnedIds.includes(b.id) ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        return 0;
+    });
+    _origRenderChatListV30();
+
+    const list = document.getElementById("chat-list");
+    if (!list || !me) return;
+
+    const hist = getLocalAiHistory();
+    const lastAiMsg = hist.length ? hist[hist.length - 1].content.slice(0, 42) : "Персональный помощник 24/7";
+    const aiCard = document.createElement("div");
+    aiCard.className = "ai-pinned-card";
+    aiCard.onclick = openLocalAiChatModal;
+    aiCard.innerHTML = `
+        <div class="ai-bot-ava">${SVG_AI_BOT}</div>
+        <div style="flex:1;min-width:0">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                <span style="font-weight:800;font-size:14.5px">iChat AI</span>
+                <span class="ai-bot-badge">AI Агент</span>
+            </div>
+            <div style="font-size:12.5px;color:var(--subtext);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">${lastAiMsg}</div>
+        </div>
+    `;
+    list.prepend(aiCard);
+
+    chats.forEach(c => {
+        const item = list.querySelector(`.chat-item[data-cid="${c.id}"]`);
+        if (!item) return;
+        const draft = localStorage.getItem(CACHE_PREFIX + "draft_" + me.id + "_" + c.id);
+        const sub = item.querySelector(".chat-sub");
+        if (draft && sub && c.id !== activeChatId) {
+            sub.innerHTML = `<span class="draft-prefix">Черновик:</span> ${draft}`;
+        }
+    });
+};
+/* --- Служба поддержки iChat (ИИ-агент поддержки + вызов оператора) --- */
+async function openSupportModal() {
+    showModalBox("Служба поддержки iChat", "520px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка обращений...</div>`;
+    try {
+        const tickets = await api("GET", "/api/support/tickets");
+        body.innerHTML = `
+            <button type="button" class="btn-accent" onclick="openNewTicketForm()">+ Новое обращение в поддержку</button>
+            <div class="card-label" style="margin-top:4px">Ваши обращения (${tickets.length})</div>
+            ${tickets.length ? tickets.map(t => {
+                const stMap = { ai: "Отвечает ИИ-агент", human: "Ожидает оператора", closed: "Закрыт" };
+                return `
+                    <div class="admin-card" style="cursor:pointer" onclick="openTicketThread(${t.id})">
+                        <div class="chat-top">
+                            <b>#${t.id} • ${t.subject}</b>
+                            <span style="font-size:11.5px;color:var(--accent);font-weight:700">${stMap[t.status] || t.status}</span>
+                        </div>
+                        <div style="font-size:12px;color:var(--subtext)">Нажмите, чтобы открыть диалог</div>
+                    </div>
+                `;
+            }).join("") : `<div class="empty-hint">У вас пока нет обращений. Сначала на вопрос мгновенно ответит ИИ-агент, а при необходимости можно позвать создателя!</div>`}
+        `;
+    } catch (err) { body.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+function openNewTicketForm() {
+    showModalBox("Новое обращение в поддержку", "480px");
+    document.getElementById("modal-body").innerHTML = `
+        <div class="adm-field-box">
+            <label>Категория вопроса</label>
+            <select id="sup-cat" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px">
+                <option value="general">Общий вопрос по iChat</option>
+                <option value="premium">iChat Premium и промокоды</option>
+                <option value="bug">Сообщить об ошибке / баге</option>
+                <option value="report">Жалоба на пользователя</option>
+            </select>
+        </div>
+        <input id="sup-subj" type="text" placeholder="Краткая тема обращения" maxlength="120">
+        <textarea id="sup-text" rows="4" placeholder="Опишите проблему или вопрос подробно..."></textarea>
+        <button type="button" class="btn-accent" onclick="submitSupportTicket()">Отправить в поддержку</button>
+    `;
+}
+
+async function submitSupportTicket() {
+    const category = document.getElementById("sup-cat")?.value || "general";
+    const subject = document.getElementById("sup-subj")?.value.trim();
+    const text = document.getElementById("sup-text")?.value.trim();
+    if (!subject || !text) { alert("Заполните тему и текст обращения"); return; }
+    try {
+        const res = await api("POST", "/api/support/tickets", { category, subject, text });
+        openTicketThread(res.id);
+    } catch (err) { alert(err.message); }
+}
+
+async function openTicketThread(ticketId) {
+    showModalBox(`Обращение #${ticketId}`, "540px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка диалога...</div>`;
+    try {
+        const data = await api("GET", `/api/support/tickets/${ticketId}`);
+        const t = data.ticket;
+        const msgs = data.messages || new Array();
+        const isAdmin = me.role === "admin" || me.username?.toLowerCase() === SUPER_ADMIN;
+
+        body.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                <div><b>${t.subject}</b> <span style="font-size:12px;color:var(--subtext)">(@${t.username})</span></div>
+                <div style="display:flex;gap:6px">
+                    ${!isAdmin && t.status === "ai" ? `<button type="button" class="btn-ghost" style="font-size:11.5px;color:#fbbf24" onclick="escalateTicket(${t.id})">Позвать оператора (@ichat)</button>` : ""}
+                    ${t.status !== "closed" ? `<button type="button" class="btn-ghost" style="font-size:11.5px;color:var(--danger)" onclick="closeTicketById(${t.id})">Закрыть тикет</button>` : ""}
+                </div>
+            </div>
+            <div id="ticket-msgs-box" style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;padding:10px;background:var(--surface);border-radius:14px;border:1px solid var(--border)">
+                ${msgs.map(m => `
+                    <div class="support-msg-item ${m.sender_type}">
+                        <div style="font-size:10.5px;opacity:0.75;margin-bottom:2px;font-weight:700">${m.sender_name}</div>
+                        <div>${m.text.replace(/\n/g, "<br>")}</div>
+                    </div>
+                `).join("")}
+            </div>
+            ${t.status !== "closed" ? `
+                <form onsubmit="sendTicketReply(event, ${t.id})" style="display:flex;gap:8px">
+                    <input id="ticket-reply-inp" type="text" placeholder="Написать ответ..." autocomplete="off" style="flex:1">
+                    <button type="submit" class="btn-accent small">Отправить</button>
+                </form>
+            ` : `<div class="empty-hint" style="padding:8px">Обращение закрыто</div>`}
+        `;
+        const box = document.getElementById("ticket-msgs-box");
+        if (box) box.scrollTop = box.scrollHeight;
+    } catch (err) { body.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+async function sendTicketReply(e, ticketId) {
+    e.preventDefault();
+    const inp = document.getElementById("ticket-reply-inp");
+    const text = (inp?.value || "").trim();
+    if (!text) return;
+    inp.value = "";
+    try {
+        await api("POST", `/api/support/tickets/${ticketId}/reply`, { text });
+        openTicketThread(ticketId);
+    } catch (err) { alert(err.message); }
+}
+
+async function escalateTicket(ticketId) {
+    try {
+        await api("POST", `/api/support/tickets/${ticketId}/escalate`);
+        openTicketThread(ticketId);
+    } catch (err) { alert(err.message); }
+}
+
+async function closeTicketById(ticketId) {
+    try {
+        await api("POST", `/api/support/tickets/${ticketId}/close`);
+        openTicketThread(ticketId);
+    } catch (err) { alert(err.message); }
+}
+
+/* --- Вкладка обращений поддержки в Админ-панели --- */
+const _origOpenAdminModalV30 = openAdminModal;
+openAdminModal = function() {
+    _origOpenAdminModalV30();
+    const tabs = document.querySelector("#modal-body .seg-tabs");
+    if (tabs && !document.getElementById("adm-t-support")) {
+        const btn = document.createElement("button");
+        btn.id = "adm-t-support";
+        btn.className = "adm-svg-btn";
+        btn.style.justifyContent = "center";
+        btn.innerHTML = `${SVG_HEADSET}<span>Поддержка</span>`;
+        btn.onclick = () => switchAdmTab("support");
+        tabs.appendChild(btn);
+    }
+};
+
+const _origSwitchAdmTabV30 = switchAdmTab;
+switchAdmTab = function(tab) {
+    if (tab === "support") {
+        document.querySelectorAll("#modal-body .seg-tabs button").forEach(b => b.classList.remove("active"));
+        document.getElementById("adm-t-support")?.classList.add("active");
+        renderAdminSupportTickets();
+        return;
+    }
+    _origSwitchAdmTabV30(tab);
+};
+
+async function renderAdminSupportTickets() {
+    const box = document.getElementById("admin-content");
+    try {
+        const tickets = await api("GET", "/api/support/tickets");
+        box.innerHTML = tickets.length ? tickets.map(t => `
+            <div class="admin-card" style="cursor:pointer" onclick="openTicketThread(${t.id})">
+                <div class="chat-top">
+                    <b>#${t.id} • ${t.subject} (@${t.username})</b>
+                    <span style="font-size:11.5px;font-weight:700;color:${t.status === "human" ? "#fbbf24" : (t.status === "closed" ? "var(--subtext)" : "var(--ok)")}">
+                        ${t.status === "human" ? "Ждёт оператора" : (t.status === "closed" ? "Закрыт" : "Ведёт ИИ-агент")}
+                    </span>
+                </div>
+                <div style="font-size:12px;color:var(--subtext)">Нажмите, чтобы открыть переписку и ответить</div>
+            </div>
+        `).join("") : `<div class="empty-hint">Обращений в службу поддержки пока нет</div>`;
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
