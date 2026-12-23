@@ -2784,8 +2784,9 @@ async function renderAdminSupportTickets() {
         `).join("") : `<div class="empty-hint">Обращений в службу поддержки пока нет</div>`;
     } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
 }
-/* ==================== ПАТЧ ПОВЕРХ app.js: Анти-спам WS + Реалтайм-фоллбэк + Очистка 404 ==================== */
+/* ==================== ПАТЧ ПОВЕРХ app.js: Сохраняем родной onmessage + Анти-спам WS + Очистка 404 ==================== */
 (function patchRealtimeAndMediaV3() {
+    const _origConnectWS = typeof connectWS === "function" ? connectWS : null;
     let wsBackoff = 5000;
     let pollInterval = null;
 
@@ -2813,26 +2814,19 @@ async function renderAdminSupportTickets() {
     window.connectWS = function() {
         if (!me) return;
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
-        clearInterval(wsPingTimer);
 
-        const proto = location.protocol === "https:" ? "wss:" : "ws:";
-        const pill = document.getElementById("ws-pill");
-        if (pill) { pill.className = "ws-pill"; pill.title = "Синхронизация..."; }
-
-        try {
-            ws = new WebSocket(`${proto}//${location.host}/ws`);
-        } catch {
-            runSafeFallbackSync();
-            return;
+        // Запускаем родную функцию, чтобы она привязала ваш оригинальный ws.onmessage
+        if (_origConnectWS) {
+            _origConnectWS();
         }
+        if (!ws) return;
 
-        ws.onopen = () => {
+        // Переопределяем только защитную логику закрытия и фоллбэк без спама
+        const _origOnOpen = ws.onopen;
+        ws.onopen = e => {
             wsBackoff = 5000;
             if (pollInterval) { clearInterval(pollInterval); pollInterval = null; }
-            if (pill) { pill.className = "ws-pill ok"; pill.title = "В сети (WebSocket)"; }
-            wsPingTimer = setInterval(() => {
-                if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
-            }, 25000);
+            if (_origOnOpen) _origOnOpen.call(ws, e);
         };
 
         ws.onerror = () => {
@@ -2840,29 +2834,24 @@ async function renderAdminSupportTickets() {
         };
 
         ws.onclose = () => {
+            if (typeof wsPingTimer !== "undefined") clearInterval(wsPingTimer);
+            const pill = document.getElementById("ws-pill");
             if (pill) { pill.className = "ws-pill ok"; pill.title = "Онлайн (Live Sync)"; }
-            clearInterval(wsPingTimer);
             runSafeFallbackSync();
             if (me) {
                 setTimeout(() => window.connectWS(), wsBackoff);
                 wsBackoff = Math.min(wsBackoff * 2, 30000);
             }
         };
-
-        ws.onmessage = e => {
-            let ev = null;
-            try { ev = JSON.parse(e.data); } catch { return; }
-            handleWsEvent(ev);
-        };
     };
 
-    // Перезапускаем соединение с новым защитным обработчиком, если пользователь уже вошёл
+    // Перезапускаем соединение с сохранением родного onmessage
     if (typeof me !== "undefined" && me) {
         if (ws) { try { ws.onclose = null; ws.close(); } catch {} ws = null; }
         window.connectWS();
     }
 
-    // Автоматически прячем битые картинки/аватарки (404) без поломки верстки
+    // Автоматически прячем битые 404-картинки без поломки верстки
     document.addEventListener("error", e => {
         if (e.target && e.target.tagName === "IMG") {
             e.target.style.display = "none";
