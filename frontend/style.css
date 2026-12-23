@@ -2393,3 +2393,88 @@ input:focus, textarea:focus { border-color: var(--accent); }
     color: var(--danger);
     font-weight: 700;
 }
+/* ==================== Сетка Эмодзи, Стикеров и ИИ-чата (iChat 3.0) ==================== */
+#emoji-pop.emoji-pop,
+#sticker-pop.sticker-pop {
+    position: absolute;
+    bottom: 72px;
+    right: 16px;
+    width: 340px;
+    max-width: calc(100vw - 32px);
+    height: 360px;
+    background: var(--card, #13192b);
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+    border-radius: 18px;
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+    z-index: 150;
+    overflow: hidden;
+    flex-direction: column;
+}
+
+.emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 4px;
+    padding: 10px;
+    overflow-y: auto;
+    align-content: start;
+    flex: 1;
+}
+
+.emoji-grid button {
+    font-size: 22px;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    border-radius: 8px;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.emoji-grid button:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
+
+.sticker-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    padding: 10px;
+    overflow-y: auto;
+    align-content: start;
+    flex: 1;
+}
+
+.sticker-grid img {
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    border-radius: 10px;
+    cursor: pointer;
+    padding: 4px;
+}
+
+.sticker-grid img:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.support-msg-item {
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.45;
+    max-width: 85%;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.support-msg-item.user {
+    align-self: flex-end;
+    background: var(--accent, #38bdf8);
+    color: #0b101d;
+}
+
+.support-msg-item.ai,
+.support-msg-item.admin {
+    align-self: flex-start;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
