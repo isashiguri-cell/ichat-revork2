@@ -1,4 +1,5 @@
-"""Профиль пользователя, настройки iChat Premium, стикерпак, промокоды (1 на IP/аккаунт) и подарки."""
+"""Профиль пользователя (как в Telegram), вечные аватарки/обложки в БД, промокоды и подарки."""
+import base64
 import re
 
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
@@ -51,7 +52,7 @@ class ProfileIn(BaseModel):
     stealth_mode: bool | None = None
     bio: str | None = Field(None, max_length=140)
     birthday: str | None = Field(None, max_length=20)
-    profile_cover: str | None = Field(None, max_length=500)
+    profile_cover: str | None = Field(None, max_length=600000)
 
 class PromoRedeemIn(BaseModel):
     code: str = Field(min_length=1, max_length=32)
@@ -138,13 +139,25 @@ async def upload_avatar(file: UploadFile = File(...), user: dict = Depends(activ
     if not limits.allow(f"ava:{user['id']}", 10, 60):
         raise HTTPException(429, "Слишком частая смена аватара")
     is_prem = check_is_premium(user)
-    if (file.content_type == "image/gif" or (file.filename or "").lower().endswith(".gif")) and not is_prem:
+    is_gif = file.content_type == "image/gif" or (file.filename or "").lower().endswith(".gif")
+    if is_gif and not is_prem:
         raise HTTPException(403, "Анимированные GIF-аватарки доступны только с iChat Premium")
 
-    url = await storage.save_upload(file, "avatars")
+    raw = await file.read(1024 * 1024 + 1)
+    if not raw:
+        raise HTTPException(400, "Пустой файл")
+    max_ava_bytes = 900 * 1024 if is_gif else 350 * 1024
+    if len(raw) > max_ava_bytes:
+        raise HTTPException(413, f"Слишком большой файл аватара (максимум {max_ava_bytes // 1024} КБ)")
+
+    mime = "image/gif" if is_gif else (file.content_type if (file.content_type or "").startswith("image/") else "image/jpeg")
+    b64 = base64.b64encode(raw).decode("ascii")
+    data_url = f"data:{mime};base64,{b64}"
+
     old = await db.pool.fetchval("SELECT avatar_url FROM users WHERE id = $1", user["id"])
-    row = await db.pool.fetchrow("UPDATE users SET avatar_url = $2 WHERE id = $1 RETURNING *", user["id"], url)
-    await storage.delete_file(old)
+    row = await db.pool.fetchrow("UPDATE users SET avatar_url = $2 WHERE id = $1 RETURNING *", user["id"], data_url)
+    if old and old.startswith("/"):
+        await storage.delete_file(old)
     return _format_user(row)
 
 @router.get("/users/search")
