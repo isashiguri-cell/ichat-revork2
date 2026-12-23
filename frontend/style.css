@@ -2321,3 +2321,75 @@ input:focus, textarea:focus { border-color: var(--accent); }
 .adm-field-box {
     min-width: 0 !important;
 }
+/* ==================== iChat 3.0: ИИ-АГЕНТ, СЛУЖБА ПОДДЕРЖКИ, ЗАКРЕПЫ ЧАТОВ И ЧЕРНОВИКИ ==================== */
+.ai-pinned-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 10px 14px;
+    margin: 6px 10px 4px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(168, 85, 247, 0.14));
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.ai-pinned-card:hover {
+    border-color: var(--accent);
+}
+.ai-pinned-card:active {
+    transform: scale(0.98);
+}
+.ai-bot-ava {
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0284c7, #7c3aed);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.35);
+}
+.ai-bot-badge {
+    font-size: 10px;
+    font-weight: 800;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #09111e;
+    text-transform: uppercase;
+}
+.support-msg-item {
+    padding: 10px 12px;
+    border-radius: 14px;
+    font-size: 13.5px;
+    line-height: 1.45;
+    max-width: 88%;
+}
+.support-msg-item.user {
+    align-self: flex-end;
+    background: var(--accent);
+    color: #09111e;
+    font-weight: 600;
+}
+.support-msg-item.ai,
+.support-msg-item.admin {
+    align-self: flex-start;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+}
+.support-msg-item.system {
+    align-self: center;
+    background: rgba(251, 191, 36, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    color: #fbbf24;
+    font-size: 12px;
+    text-align: center;
+}
+.draft-prefix {
+    color: var(--danger);
+    font-weight: 700;
+}
