@@ -1,4 +1,4 @@
-"""ИИ-агент iChat AI, Служба поддержки с ИИ-оператором и Реферальная система (iChat 3.0)."""
+"""Настоящий ИИ-агент iChat AI и Служба поддержки с ИИ-оператором (iChat 3.0)."""
 import os
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,16 +16,24 @@ AI_BASE_URL = os.environ.get("AI_BASE_URL", "https://openai.com").strip().rstrip
 AI_MODEL = os.environ.get("AI_MODEL", "gpt-4o-mini").strip()
 
 SYSTEM_PROMPT = (
-    "Ты — официальный ИИ-агент мессенджера iChat 3.0. Отвечай кратко, дружелюбно и по делу на русском языке. "
-    "Знания о iChat: есть Главный канал iChat Official, создание каналов и групп с @ссылками, видеокружочки, "
-    "голосовые сообщения, опросы, истории на 24 часа, подарки на профиль, обложки профиля, 4-значный PIN-код, "
-    "подписка iChat Premium (градиентные ники, стикерпаки, GIF-аватарки, режим Невидимка, активация промокодом в Профиле). "
-    "Если пользователь просит позвать человека/админа или вопрос касается оплаты/разбана — подскажи нажать кнопку «Позвать оператора»."
+    "Ты — умный, живой и дружелюбный ИИ-агент внутри мессенджера iChat 3.0 (создатель мессенджера — @ichat). "
+    "Отвечай всегда на русском языке, чётко, по делу, без воды и канцелярита. "
+    "Ты умеешь вести свободный диалог на любые темы, помогать с учёбой, программированием, текстами, идеями для постов, "
+    "переводами и шутками, а также отлично знаешь устройство iChat 3.0:\n"
+    "- Главный официальный канал: iChat Official (@ichat).\n"
+    "- Можно создавать свои каналы и группы с @ссылками (иконка карандаша сверху списка чатов).\n"
+    "- Видеокружочки и голосовые: кнопка микрофона справа внизу (короткий клик переключает режим ГС <-> Кружочек, удержание записывает).\n"
+    "- Скрепка слева внизу открывает отправку фото/видео из галереи и создание Опросов.\n"
+    "- Вверху чатов есть Истории (Stories на 24 часа) и Избранное.\n"
+    "- В Профиле можно менять обложку (фон), ставить дату рождения, дарить и получать подарки, смотреть чужие профили.\n"
+    "- Подписка iChat Premium даёт градиентный ник, статус-эмодзи, свой стикерпак, GIF-аватарки, эксклюзивные темы и режим Невидимка. Промокод активируется в Профиль -> iChat Premium.\n"
+    "- В разделе Дизайн и Защита можно поставить 4-значный PIN-код на вход.\n"
+    "Если пользователь в службе поддержки просит разбан, решение проблемы с оплатой или зовёт админа — скажи ему нажать кнопку «Позвать оператора (@ichat)»."
 )
 
 class AiAskIn(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
-    history: list[dict] = Field(default_factory=list, max_length=12)
+    history: list[dict] = Field(default_factory=list, max_length=14)
 
 class TicketCreateIn(BaseModel):
     category: str = Field("general", max_length=40)
@@ -35,65 +43,52 @@ class TicketCreateIn(BaseModel):
 class TicketReplyIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
-def _local_smart_reply(text: str) -> str:
-    q = text.lower()
-    if any(w in q for w in ("премиум", "premium", "промокод", "подписк")):
-        return (
-            "iChat Premium открывает градиентные ники, статус-эмодзи, свой стикерпак, GIF-аватарки, "
-            "эксклюзивные темы и режим «Невидимка».\n\n"
-            "Активировать промокод можно в разделе Профиль -> iChat Premium в самом низу окна."
-        )
-    if any(w in q for w in ("кружоч", "видео", "камер", "гс", "голосов")):
-        return (
-            "Чтобы записать видеокружочек или голосовое, нажмите на иконку микрофона справа от поля ввода "
-            "(короткое нажатие меняет режим ГС / Кружочек), а затем зажмите её для записи."
-        )
-    if any(w in q for w in ("канал", "групп", "опрос")):
-        return (
-            "Создать свой канал или группу можно через иконку карандаша вверху списка чатов. "
-            "Опросы создаются через кнопку скрепки внутри любого чата или канала."
-        )
-    if any(w in q for w in ("пин", "pin", "парол", "защит")):
-        return "Установить 4-значный код-пароль на вход можно во вкладке Дизайн и Защита -> Настроить PIN."
-    if any(w in q for w in ("бан", "замороз", "админ", "человек", "оператор")):
-        return (
-            "Вопросы по блокировкам, оплате и сложным техническим сбоям решает главный администратор @ichat. "
-            "Нажмите кнопку «Позвать оператора», и ваше обращение сразу передадут создателю."
-        )
-    return (
-        "Привет! Я ИИ-агент iChat 3.0.\n"
-        "Я могу помочь с настройкой профиля, каналов, опросов, кружочков, PIN-кода и iChat Premium, "
-        "а также придумать текст или пост. Опишите ваш вопрос подробнее!"
-    )
-
 async def generate_ai_response(prompt: str, history: list[dict] | None = None) -> str:
-    if not AI_API_KEY:
-        return _local_smart_reply(prompt)
     msgs = [{"role": "system", "content": SYSTEM_PROMPT}]
-    for h in (history or [])[-8:]:
+    for h in (history or [])[-10:]:
         role = h.get("role")
-        content = str(h.get("content", ""))[:1000]
+        content = str(h.get("content", ""))[:1200]
         if role in ("user", "assistant") and content:
             msgs.append({"role": role, "content": content})
-    msgs.append({"role": "user", "content": prompt})
+    if not msgs or msgs[-1].get("content") != prompt:
+        msgs.append({"role": "user", "content": prompt})
+
+    # 1. Если задан собственный ключ (OpenAI / Groq / OpenRouter / DeepSeek)
+    if AI_API_KEY:
+        try:
+            async with httpx.AsyncClient(timeout=25.0) as client:
+                res = await client.post(
+                    f"{AI_BASE_URL}/chat/completions",
+                    headers={"Authorization": f"Bearer {AI_API_KEY}", "Content-Type": "application/json"},
+                    json={"model": AI_MODEL, "messages": msgs, "max_tokens": 700, "temperature": 0.7},
+                )
+            if res.status_code == 200:
+                reply = res.json()["choices"][0]["message"]["content"].strip()
+                if reply:
+                    return reply
+        except Exception:
+            pass
+
+    # 2. Бесплатный публичный LLM-шлюз (работает из коробки без API-ключа)
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        async with httpx.AsyncClient(timeout=25.0) as client:
             res = await client.post(
-                f"{AI_BASE_URL}/chat/completions",
-                headers={"Authorization": f"Bearer {AI_API_KEY}"},
-                json={"model": AI_MODEL, "messages": msgs, "max_tokens": 500, "temperature": 0.7},
+                "https://pollinations.ai",
+                headers={"Content-Type": "application/json"},
+                json={"model": "openai", "messages": msgs, "seed": 42},
             )
         if res.status_code == 200:
             data = res.json()
-            reply = data["choices"][0]["message"]["content"].strip()
+            reply = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
             if reply:
                 return reply
     except Exception:
         pass
-    return _local_smart_reply(prompt)
+
+    return "Не удалось связаться с нейросетью прямо сейчас. Попробуйте повторить запрос через пару секунд!"
 @router.post("/ai/chat")
 async def ask_local_ai(data: AiAskIn, user: dict = Depends(active_user)):
-    if not limits.allow(f"ai:{user['id']}", 20, 60):
+    if not limits.allow(f"ai:{user['id']}", 25, 60):
         raise HTTPException(429, "Слишком много запросов к ИИ, подождите минуту")
     reply = await generate_ai_response(data.prompt, data.history)
     return {"reply": reply}
@@ -120,7 +115,9 @@ async def list_support_tickets(user: dict = Depends(current_user)):
 async def create_support_ticket(data: TicketCreateIn, user: dict = Depends(active_user)):
     if not limits.allow(f"ticket:{user['id']}", 5, 300):
         raise HTTPException(429, "Нельзя создавать больше 5 обращений за 5 минут")
-    ai_answer = await generate_ai_response(f"[{data.category}] {data.subject}: {data.text}")
+    ai_answer = await generate_ai_response(
+        f"Пользователь обратился в поддержку iChat. Категория: {data.category}. Тема: {data.subject}. Сообщение: {data.text}"
+    )
     async with db.pool.acquire() as conn:
         async with conn.transaction():
             tid = await conn.fetchval(
@@ -179,7 +176,16 @@ async def reply_ticket(ticket_id: int, data: TicketReplyIn, user: dict = Depends
     if is_admin:
         await manager.send_users([t["user_id"]], {"type": "support_updated", "ticket_id": ticket_id})
     elif t["status"] == "ai":
-        ai_answer = await generate_ai_response(data.text.strip())
+        prev_rows = await db.pool.fetch(
+            "SELECT sender_type, text FROM support_messages WHERE ticket_id = $1 ORDER BY id ASC LIMIT 12",
+            ticket_id,
+        )
+        hist = [
+            {"role": "user" if r["sender_type"] == "user" else "assistant", "content": r["text"]}
+            for r in prev_rows[:-1]
+            if r["sender_type"] in ("user", "ai", "admin")
+        ]
+        ai_answer = await generate_ai_response(data.text.strip(), hist)
         await db.pool.execute(
             """INSERT INTO support_messages (ticket_id, sender_type, sender_name, text)
                VALUES ($1, 'ai', 'iChat AI Support', $2)""",
