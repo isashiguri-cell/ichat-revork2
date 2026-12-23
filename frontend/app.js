@@ -2456,3 +2456,89 @@ saveProfile = async function() {
         alert(err.message);
     }
 };
+/* ==================== iChat 1.3: РЕВОРК ПРОФИЛЯ КАК В TELEGRAM ==================== */
+applyProfileCover = function() {
+    if (!me) return;
+    const box = document.getElementById("tg-cover-box");
+    if (!box) return;
+    const cover = me.profile_cover || localStorage.getItem(CACHE_PREFIX + "cover_" + me.id) || PROFILE_COVERS_V12[0].css;
+    box.style.background = cover;
+    box.style.backgroundSize = "cover";
+    box.style.backgroundPosition = "center";
+};
+
+uploadCustomCoverV12 = async function(e) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    if (!hasPremium()) { openPremiumModal(); return; }
+    try {
+        const comp = await compressImageFile(f, 960, 0.8);
+        const reader = new FileReader();
+        reader.onload = async () => {
+            const css = `url("${reader.result}") center / cover no-repeat`;
+            try { localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css); } catch {}
+            me.profile_cover = css;
+            applyProfileCover();
+            closeModal();
+            try {
+                me = await api("PATCH", "/api/me", { profile_cover: css });
+                CacheStore.set("me", me);
+                applyProfileCover();
+            } catch (err) {
+                alert("Не удалось сохранить фон в облаке: " + err.message);
+            }
+        };
+        reader.readAsDataURL(comp);
+    } catch (err) {
+        alert("Ошибка обработки фото: " + err.message);
+    }
+};
+
+copyMyPublicId = function() {
+    const idStr = String(getPublicId(me));
+    const el = document.getElementById("prof-id-line");
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(idStr).then(() => {
+            if (el) {
+                el.textContent = `${idStr} ✅ Скопировано`;
+                setTimeout(() => { el.textContent = `${idStr} 📋`; }, 1600);
+            }
+        });
+    } else {
+        prompt("Скопируйте ваш ID:", idStr);
+    }
+};
+
+const _origPaintMeV13 = paintMe;
+paintMe = function() {
+    _origPaintMeV13();
+    if (!me) return;
+    initCustomBdaySelects();
+    applyProfileCover();
+
+    const subEl = document.getElementById("prof-tag-sub");
+    if (subEl) subEl.textContent = "в сети";
+
+    const idEl = document.getElementById("prof-id-line");
+    if (idEl) idEl.textContent = `${getPublicId(me)} 📋`;
+
+    const unEl = document.getElementById("prof-un-val");
+    if (unEl) unEl.textContent = "@" + me.username;
+
+    const bioVal = me.bio || localStorage.getItem(CACHE_PREFIX + "bio_" + me.id) || "";
+    const bioRow = document.getElementById("prof-bio-row");
+    const bioText = document.getElementById("prof-bio-val");
+    if (bioRow && bioText) {
+        if (bioVal) { bioRow.style.display = "block"; bioText.textContent = bioVal; }
+        else bioRow.style.display = "none";
+    }
+
+    const bdayVal = me.birthday || localStorage.getItem(CACHE_PREFIX + "bday_" + me.id) || "";
+    setCustomBdayValue(bdayVal);
+    const bdayRow = document.getElementById("prof-bday-row");
+    const bdayLine = document.getElementById("prof-bday-line");
+    if (bdayRow && bdayLine) {
+        if (bdayVal) { bdayRow.style.display = "block"; bdayLine.textContent = "🎂 " + formatBirthdayRu(bdayVal); }
+        else bdayRow.style.display = "none";
+    }
+};
