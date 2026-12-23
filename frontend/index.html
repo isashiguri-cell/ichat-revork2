@@ -49,7 +49,7 @@
             <button type="button" class="btn-tg-login" onclick="loginWithTelegram()">Войти через Telegram</button>
 
             <p class="thanks-note">
-                Спасибо <a href="https://pages.com" target="_blank" rel="noopener">riddy (https://pages.com)</a> за обеспечение серверов хранения
+                Спасибо <a href="https://riddy.pages.dev" target="_blank" rel="noopener">riddy (https://riddy.pages.dev)</a> за обеспечение серверов хранения
             </p>
         </div>
     </div>
@@ -216,9 +216,11 @@
                         </div>
                         <div class="tg-hero-body">
                             <label class="tg-hero-ava-box" title="Сменить фото профиля">
+                                                         <div class="tg-hero-ava-box" onclick="document.getElementById('prof-ava-input').click()" title="Сменить фото профиля">
                                 <div id="prof-ava" class="ava big">U</div>
                                 <span class="tg-ava-badge">📷</span>
-                                <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
+                            </div>
+                            <input id="prof-ava-input" type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
                             </label>
                             <div id="prof-name-title" class="tg-hero-name">Пользователь</div>
                             <div id="prof-tag-sub" class="tg-hero-status">в сети</div>
