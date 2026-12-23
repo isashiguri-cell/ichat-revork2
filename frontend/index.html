@@ -6,19 +6,19 @@
     <meta name="theme-color" id="meta-theme-color" content="#0b101d">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>iChat 1.0 — 2027</title>
+    <title>iChat 1.2 — 2027</title>
     <link rel="manifest" href="/static/manifest.json">
     <link rel="stylesheet" href="https://bunny.net|playfair-display:500,700|press-start-2p:400&display=swap">
-    <link rel="stylesheet" href="/static/style.css?v=1.0">
+    <link rel="stylesheet" href="/static/style.css?v=1.2">
 </head>
 <body>
     <canvas id="snow-canvas" class="snow-canvas"></canvas>
 
     <div id="auth-screen" class="auth-wrap">
         <div class="auth-card">
-            <div class="ny-badge">ОФИЦИАЛЬНЫЙ РЕЛИЗ 1.0</div>
+            <div class="ny-badge">РЕЛИЗ iChat 1.2</div>
             <div class="tg-logo">iC</div>
-            <h1>iChat <span class="gold-text">1.0</span></h1>
+            <h1>iChat <span class="gold-text">1.2</span></h1>
             <p class="auth-sub">Мессенджер нового поколения</p>
 
             <div class="seg-tabs">
@@ -92,7 +92,7 @@
             <section id="view-chats" class="tab-view active">
                 <header class="top-bar">
                     <div class="top-title-wrap">
-                        <h2>iChat <span class="gold-pill">1.0</span></h2>
+                        <h2>iChat <span class="gold-pill">1.2</span></h2>
                         <span id="ws-pill" class="ws-pill" title="Статус сети"></span>
                     </div>
                     <div class="top-actions">
@@ -132,7 +132,7 @@
             </section>
             <section id="view-updates" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Обновления <span class="gold-pill">1.0</span></h2>
+                    <h2>Обновления <span class="gold-pill">1.2</span></h2>
                 </header>
                 <div class="scroll-area custom-pad">
                     <div id="update-admin-box" class="card-block" style="display:none">
@@ -279,7 +279,12 @@
                         </div>
                         <div class="tg-field">
                             <label>Дата рождения (по желанию)</label>
-                            <input id="edit-bday" type="date">
+                            <div class="ichat-bday-picker">
+                                <select id="bday-day" aria-label="День"></select>
+                                <select id="bday-month" aria-label="Месяц"></select>
+                                <select id="bday-year" aria-label="Год"></select>
+                                <button type="button" class="btn-ghost" style="padding:0 10px" title="Очистить дату" onclick="clearCustomBday()">✕</button>
+                            </div>
                         </div>
                         <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить изменения</button>
                     </div>
@@ -405,6 +410,6 @@
         <img id="lightbox-img" src="" alt="">
     </div>
 
-    <script src="/static/app.js?v=1.0"></script>
+    <script src="/static/app.js?v=1.2"></script>
 </body>
 </html>
