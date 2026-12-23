@@ -1,4 +1,4 @@
-"""Подключение к PostgreSQL (пул asyncpg) и схема релиза iChat 1.5."""
+"""Подключение к PostgreSQL (пул asyncpg) и схема релиза iChat 3.0."""
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -42,7 +42,6 @@ async def init() -> None:
                 ALTER COLUMN public_id SET DEFAULT (10000000 + floor(random() * 89999999)::bigint)
             """)
 
-            # Поля iChat Premium и профиля в стиле Telegram
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS premium_until TIMESTAMPTZ")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS name_color TEXT NOT NULL DEFAULT ''")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS status_emoji TEXT NOT NULL DEFAULT ''")
@@ -50,14 +49,13 @@ async def init() -> None:
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT ''")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS birthday TEXT NOT NULL DEFAULT ''")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_cover TEXT NOT NULL DEFAULT ''")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by BIGINT")
 
-            # Поля Каналов, Групп, Описания и Закреплённых сообщений
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''")
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS username TEXT")
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS is_channel BOOLEAN NOT NULL DEFAULT FALSE")
             await conn.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS pinned_message_id BIGINT")
 
-            # Превращаем глобальный чат в Главный официальный канал @ichat
             await conn.execute("""
                 DELETE FROM messages
                 WHERE chat_id IN (SELECT id FROM chats WHERE type = 'global' AND COALESCE(is_channel, FALSE) = FALSE)
@@ -71,15 +69,12 @@ async def init() -> None:
                 WHERE type = 'global'
             """)
 
-            # Главный администратор @ichat
             await conn.execute("""
                 UPDATE users
                 SET role = 'admin', status = 'active', verified = TRUE,
                     premium_until = GREATEST(COALESCE(premium_until, '2099-01-01T00:00:00Z'::timestamptz), '2099-01-01T00:00:00Z'::timestamptz)
                 WHERE lower(username) = 'ichat'
             """)
-
-            # Таблицы реакций, промокодов, активаций по IP, стикеров и подарков
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS message_reactions (
                     message_id BIGINT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -133,7 +128,6 @@ async def init() -> None:
                 )
             """)
 
-            # Таблицы Релиза 1.5: Истории (Stories 24ч) и Опросы (Polls)
             await conn.execute("""
                 CREATE TABLE IF NOT EXISTS user_stories (
                     id BIGSERIAL PRIMARY KEY,
@@ -172,6 +166,29 @@ async def init() -> None:
                     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     option_idx INT NOT NULL,
                     PRIMARY KEY (poll_id, user_id)
+                )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS support_tickets (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    category TEXT NOT NULL DEFAULT 'general',
+                    subject TEXT NOT NULL DEFAULT 'Обращение в поддержку',
+                    status TEXT NOT NULL DEFAULT 'ai',
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+
+            await conn.execute("""
+                CREATE TABLE IF NOT EXISTS support_messages (
+                    id BIGSERIAL PRIMARY KEY,
+                    ticket_id BIGINT NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+                    sender_type TEXT NOT NULL DEFAULT 'user',
+                    sender_name TEXT NOT NULL DEFAULT '',
+                    text TEXT NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
             """)
         finally:
