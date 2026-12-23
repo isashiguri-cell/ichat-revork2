@@ -204,28 +204,58 @@
                     </div>
                 </div>
             </section>
-            <section id="view-profile" class="tab-view" style="display:none">
+                       <section id="view-profile" class="tab-view" style="display:none">
                 <header class="top-bar">
-                    <h2>Профиль</h2>
+                    <h2>Мой профиль</h2>
+                    <button type="button" class="btn-ghost" style="font-size:12.5px;padding:6px 12px" onclick="openProfileCoverModal()">🎨 Фон</button>
                 </header>
                 <div class="scroll-area custom-pad">
-                    <div class="tg-profile-card">
-                        <div id="tg-cover-box" class="tg-cover">
-                            <button type="button" class="cover-edit-btn" onclick="openProfileCoverModal()">🎨 Фон</button>
+                    <div class="tg-hero-profile">
+                        <div id="tg-cover-box" class="tg-hero-cover">
+                            <button type="button" class="tg-cover-btn" onclick="openProfileCoverModal()">🎨 Изменить фон</button>
                         </div>
-                        <label class="hero-ava-wrap" title="Сменить аватар (GIF для Premium)">
-                            <div id="prof-ava" class="ava big">U</div>
-                            <span class="online-dot-lg" title="В сети"></span>
-                            <span class="ava-cam">📷</span>
-                            <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
-                        </label>
-                        <div id="prof-name-title" class="hero-name">Пользователь</div>
-                        <div id="prof-tag-sub" class="hero-tag">@username • в сети</div>
-                        <div id="prof-bday-line" class="prof-bday-badge" style="display:none"></div>
-                        <div id="prof-id-line" class="prof-id-line" onclick="copyMyPublicId()" title="Нажмите, чтобы скопировать ID">ID: 00000000 📋</div>
-                        <div class="prof-quick-actions">
-                            <button type="button" class="prof-pill-btn" onclick="copyMyProfileLink()">🔗 Ссылка</button>
-                            <button type="button" class="prof-pill-btn" onclick="openMyGiftsModal()">🎁 Подарки</button>
+                        <div class="tg-hero-body">
+                            <label class="tg-hero-ava-box" title="Сменить фото профиля">
+                                <div id="prof-ava" class="ava big">U</div>
+                                <span class="tg-ava-badge">📷</span>
+                                <input type="file" accept="image/*" style="display:none" onchange="uploadAvatar(event)">
+                            </label>
+                            <div id="prof-name-title" class="tg-hero-name">Пользователь</div>
+                            <div id="prof-tag-sub" class="tg-hero-status">в сети</div>
+
+                            <div class="tg-action-strip">
+                                <button type="button" class="tg-strip-btn" onclick="openProfileCoverModal()">
+                                    <span class="s-ico">🎨</span>
+                                    <span>Фон</span>
+                                </button>
+                                <button type="button" class="tg-strip-btn" onclick="copyMyProfileLink()">
+                                    <span class="s-ico">🔗</span>
+                                    <span>Ссылка</span>
+                                </button>
+                                <button type="button" class="tg-strip-btn" onclick="openMyGiftsModal()">
+                                    <span class="s-ico">🎁</span>
+                                    <span>Подарки</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="tg-info-sheet">
+                        <div class="tg-info-row" onclick="copyMyPublicId()" style="cursor:pointer" title="Нажмите, чтобы скопировать ID">
+                            <div class="tg-info-val" id="prof-id-line">00000000 📋</div>
+                            <div class="tg-info-lbl">ID аккаунта (нажмите, чтобы скопировать)</div>
+                        </div>
+                        <div class="tg-info-row">
+                            <div class="tg-info-val" id="prof-un-val">@username</div>
+                            <div class="tg-info-lbl">Имя пользователя</div>
+                        </div>
+                        <div class="tg-info-row" id="prof-bio-row" style="display:none">
+                            <div class="tg-info-val" id="prof-bio-val"></div>
+                            <div class="tg-info-lbl">О себе</div>
+                        </div>
+                        <div class="tg-info-row" id="prof-bday-row" style="display:none">
+                            <div class="tg-info-val" id="prof-bday-line"></div>
+                            <div class="tg-info-lbl">День рождения</div>
                         </div>
                     </div>
 
@@ -265,6 +295,7 @@
                     </div>
 
                     <div class="card-block tg-settings-group">
+                        <div class="card-label">Редактировать профиль</div>
                         <div class="tg-field">
                             <label>Отображаемое имя</label>
                             <input id="edit-display" type="text" placeholder="Имя">
@@ -275,7 +306,7 @@
                         </div>
                         <div class="tg-field">
                             <label>О себе</label>
-                            <input id="edit-bio" type="text" placeholder="Статус или пара слов о себе">
+                            <input id="edit-bio" type="text" placeholder="Расскажите о себе">
                         </div>
                         <div class="tg-field">
                             <label>Дата рождения (по желанию)</label>
@@ -286,7 +317,7 @@
                                 <button type="button" class="btn-ghost" style="padding:0 10px" title="Очистить дату" onclick="clearCustomBday()">✕</button>
                             </div>
                         </div>
-                        <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить изменения</button>
+                        <button type="button" class="btn-accent" onclick="saveProfile()">Сохранить профиль</button>
                     </div>
 
                     <button type="button" id="admin-open-btn" class="btn-admin-panel" style="display:none" onclick="openAdminModal()">
