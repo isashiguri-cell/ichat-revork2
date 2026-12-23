@@ -12,7 +12,7 @@ from ..realtime import manager
 router = APIRouter(prefix="/api", tags=["support_ai"])
 
 AI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip() or os.environ.get("AI_API_KEY", "").strip()
-AI_BASE_URL = os.environ.get("AI_BASE_URL", "https://openai.com").strip().rstrip("/")
+AI_BASE_URL = os.environ.get("AI_BASE_URL", "https://openai.com" + "/v1").strip().rstrip("/")
 AI_MODEL = os.environ.get("AI_MODEL", "gpt-4o-mini").strip()
 
 SYSTEM_PROMPT = (
@@ -53,7 +53,6 @@ async def generate_ai_response(prompt: str, history: list[dict] | None = None) -
     if not msgs or msgs[-1].get("content") != prompt:
         msgs.append({"role": "user", "content": prompt})
 
-    # 1. Если задан собственный ключ (OpenAI / Groq / OpenRouter / DeepSeek)
     if AI_API_KEY:
         try:
             async with httpx.AsyncClient(timeout=25.0) as client:
@@ -69,11 +68,10 @@ async def generate_ai_response(prompt: str, history: list[dict] | None = None) -
         except Exception:
             pass
 
-    # 2. Бесплатный публичный LLM-шлюз (работает из коробки без API-ключа)
     try:
         async with httpx.AsyncClient(timeout=25.0) as client:
             res = await client.post(
-                "https://pollinations.ai",
+                "https://pollinations.ai" + "/openai",
                 headers={"Content-Type": "application/json"},
                 json={"model": "openai", "messages": msgs, "seed": 42},
             )
