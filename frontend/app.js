@@ -2542,3 +2542,468 @@ paintMe = function() {
         else bdayRow.style.display = "none";
     }
 };
+/* ==================== iChat 1.5: ИСТОРИИ (STORIES 24Ч), ОПРОСЫ, ИЗБРАННОЕ, ПЕРЕСЫЛКА, ПОИСК, PIN И ИГРЫ ==================== */
+let storiesFeed = new Array();
+let storyViewerState = { userIdx: 0, itemIdx: 0, timer: null };
+
+async function loadStories() {
+    try {
+        storiesFeed = await api("GET", "/api/stories");
+        renderStoriesBar();
+    } catch {}
+}
+
+function renderStoriesBar() {
+    const bar = document.getElementById("stories-bar");
+    if (!bar || !me) return;
+    const myGroupIdx = storiesFeed.findIndex(g => g.user_id === me.id);
+    const myGroup = myGroupIdx !== -1 ? storiesFeed[myGroupIdx] : null;
+    const letter = me.display_name ? me.display_name.charAt(0).toUpperCase() : "U";
+
+    let html = `
+        <div class="story-node" onclick="${myGroup ? `openStoryViewer(${myGroupIdx})` : "openCreateStoryModal()"}">
+            <div class="story-ring ${myGroup ? (myGroup.has_unseen ? "" : "seen") : "add-mine"}">
+                <div class="ava">${me.avatar_url ? `<img src="${me.avatar_url}">` : letter}</div>
+                <span class="story-plus-badge" onclick="event.stopPropagation();openCreateStoryModal()" title="Добавить историю">+</span>
+            </div>
+            <span class="story-lbl">${myGroup ? "Моя история" : "Добавить"}</span>
+        </div>
+    `;
+
+    storiesFeed.forEach((g, idx) => {
+        if (g.user_id === me.id) return;
+        const gLet = g.display_name ? g.display_name.charAt(0).toUpperCase() : "U";
+        html += `
+            <div class="story-node" onclick="openStoryViewer(${idx})">
+                <div class="story-ring ${g.has_unseen ? "" : "seen"}">
+                    <div class="ava">${g.avatar_url ? `<img src="${g.avatar_url}">` : gLet}</div>
+                </div>
+                <span class="story-lbl">${g.display_name}</span>
+            </div>
+        `;
+    });
+    bar.innerHTML = html;
+}
+
+function openCreateStoryModal() {
+    showModalBox("📸 Новая история (на 24 часа)", "420px");
+    document.getElementById("modal-body").innerHTML = `
+        <div style="font-size:12.5px;color:var(--subtext)">Выберите фото для вашей истории — она будет видна всем вверху списка чатов 24 часа.</div>
+        <input id="story-file-inp" type="file" accept="image/*">
+        <input id="story-cap-inp" type="text" placeholder="Подпись к истории (необязательно)" maxlength="160">
+        <button type="button" class="btn-accent" onclick="submitNewStory()">Опубликовать историю</button>
+    `;
+}
+
+async function submitNewStory() {
+    const inp = document.getElementById("story-file-inp");
+    const rawFile = inp?.files?.[0];
+    if (!rawFile) { alert("Выберите изображение"); return; }
+    const caption = document.getElementById("story-cap-inp")?.value.trim() || "";
+    try {
+        const comp = await compressImageFile(rawFile, 1080, 0.84);
+        const fd = new FormData();
+        fd.append("file", comp, comp.name);
+        fd.append("caption", caption);
+        await api("POST", "/api/stories", fd, true);
+        closeModal();
+        await loadStories();
+    } catch (err) { alert(err.message); }
+}
+
+function openStoryViewer(userIdx, itemIdx = 0) {
+    const group = storiesFeed[userIdx];
+    if (!group || !group.items || !group.items.length) return;
+    storyViewerState.userIdx = userIdx;
+    storyViewerState.itemIdx = itemIdx;
+    renderStorySlide();
+}
+
+function renderStorySlide() {
+    clearTimeout(storyViewerState.timer);
+    const viewer = document.getElementById("story-viewer");
+    const group = storiesFeed[storyViewerState.userIdx];
+    if (!viewer || !group) return closeStoryViewer();
+    const item = group.items[storyViewerState.itemIdx];
+    if (!item) return closeStoryViewer();
+
+    item.viewed = true;
+    group.has_unseen = group.items.some(x => !x.viewed);
+    renderStoriesBar();
+    api("POST", `/api/stories/${item.id}/view`).catch(() => {});
+
+    const segsHtml = group.items.map((_, i) => `
+        <div class="story-prog-seg"><div class="story-prog-fill" style="width:${i < storyViewerState.itemIdx ? "100%" : (i === storyViewerState.itemIdx ? "100%" : "0%")};${i === storyViewerState.itemIdx ? "transition:width 5s linear" : ""}"></div></div>
+    `).join("");
+
+    const canDel = group.user_id === me.id || me.role === "admin";
+    const timeStr = new Date(item.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+
+    viewer.style.display = "flex";
+    viewer.innerHTML = `
+        <div class="story-viewer-card" onclick="nextStorySlide()">
+            <div class="story-prog-row">${segsHtml}</div>
+            <div class="story-head-row" onclick="event.stopPropagation()">
+                <div style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="closeStoryViewer();openUserProfileModal('${group.username}')">
+                    <div class="ava" style="width:34px;height:34px;font-size:14px">${group.avatar_url ? `<img src="${group.avatar_url}">` : group.display_name.charAt(0).toUpperCase()}</div>
+                    <div>
+                        <div style="font-size:13.5px;font-weight:800;color:#fff">${group.display_name}${renderBadgesHtml(group)}</div>
+                        <div style="font-size:11px;color:rgba(255,255,255,0.75)">${timeStr} • 👁️ ${item.views_count || 1}</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px">
+                    ${canDel ? `<button type="button" class="btn-ghost" style="color:#ff5c77;padding:4px 8px" onclick="deleteCurrentStory(${item.id})">🗑️</button>` : ""}
+                    <button type="button" class="btn-ghost" style="color:#fff;padding:4px 9px" onclick="closeStoryViewer()">✕</button>
+                </div>
+            </div>
+            <img class="story-media-img" src="${item.media_url}" alt="">
+            <div class="story-foot-box" onclick="event.stopPropagation()">
+                ${item.caption ? `<div style="font-size:14px;margin-bottom:8px">${item.caption}</div>` : ""}
+                ${group.user_id !== me.id ? `<button type="button" class="btn-accent small" onclick="closeStoryViewer();startDmDirectly('${group.username}')">💬 Ответить в ЛС</button>` : ""}
+            </div>
+        </div>
+    `;
+    storyViewerState.timer = setTimeout(nextStorySlide, 5000);
+}
+
+function nextStorySlide() {
+    const group = storiesFeed[storyViewerState.userIdx];
+    if (!group) return closeStoryViewer();
+    if (storyViewerState.itemIdx + 1 < group.items.length) {
+        storyViewerState.itemIdx++;
+        renderStorySlide();
+    } else if (storyViewerState.userIdx + 1 < storiesFeed.length) {
+        storyViewerState.userIdx++;
+        storyViewerState.itemIdx = 0;
+        renderStorySlide();
+    } else {
+        closeStoryViewer();
+    }
+}
+
+function closeStoryViewer() {
+    clearTimeout(storyViewerState.timer);
+    const v = document.getElementById("story-viewer");
+    if (v) v.style.display = "none";
+}
+
+async function deleteCurrentStory(storyId) {
+    if (!confirm("Удалить эту историю?")) return;
+    try {
+        await api("DELETE", `/api/stories/${storyId}`);
+        closeStoryViewer();
+        await loadStories();
+    } catch (err) { alert(err.message); }
+}
+/* --- Опросы (Polls) --- */
+const pollsCache = new Map();
+
+function openPollModal() {
+    if (!activeChatId) return;
+    showModalBox("📊 Создать опрос", "430px");
+    document.getElementById("modal-body").innerHTML = `
+        <input id="poll-q-inp" type="text" placeholder="Задайте вопрос..." maxlength="200">
+        <div id="poll-opts-box" style="display:flex;flex-direction:column;gap:6px">
+            <input class="poll-opt-inp" type="text" placeholder="Вариант 1" maxlength="80">
+            <input class="poll-opt-inp" type="text" placeholder="Вариант 2" maxlength="80">
+        </div>
+        <button type="button" class="btn-ghost" onclick="addPollOptionInput()">+ Добавить вариант</button>
+        <button type="button" class="btn-accent" onclick="submitNewPoll()">Отправить опрос</button>
+    `;
+}
+
+function addPollOptionInput() {
+    const box = document.getElementById("poll-opts-box");
+    if (!box || box.children.length >= 6) return;
+    const inp = document.createElement("input");
+    inp.className = "poll-opt-inp";
+    inp.type = "text";
+    inp.placeholder = `Вариант ${box.children.length + 1}`;
+    inp.maxLength = 80;
+    box.appendChild(inp);
+}
+
+async function submitNewPoll() {
+    const question = document.getElementById("poll-q-inp")?.value.trim();
+    const options = Array.from(document.querySelectorAll(".poll-opt-inp")).map(i => i.value.trim()).filter(Boolean);
+    if (!question || options.length < 2) { alert("Введите вопрос и минимум 2 варианта ответа"); return; }
+    try {
+        await api("POST", "/api/polls", { chat_id: activeChatId, question, options, is_anonymous: true });
+        closeModal();
+    } catch (err) { alert(err.message); }
+}
+
+function buildPollHtml(pollId) {
+    const st = pollsCache.get(pollId);
+    if (!st) {
+        api("GET", `/api/polls/${pollId}`).then(data => {
+            pollsCache.set(pollId, data);
+            const el = document.querySelector(`.poll-box[data-poll-id="${pollId}"]`);
+            if (el) el.outerHTML = buildPollHtml(pollId);
+        }).catch(() => {});
+        return `<div class="poll-box" data-poll-id="${pollId}"><div class="poll-q">📊 Загрузка опроса...</div></div>`;
+    }
+    const total = st.total || 0;
+    const optsHtml = st.options.map((opt, idx) => {
+        const cnt = st.counts[idx] || 0;
+        const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+        const isVoted = st.my_vote === idx;
+        return `
+            <button type="button" class="poll-opt ${isVoted ? "voted" : ""}" onclick="voteInPoll(${pollId}, ${idx})">
+                <div class="poll-bar-fill" style="width:${st.my_vote !== null ? pct : 0}%"></div>
+                <span>${isVoted ? "✓ " : ""}${opt}</span>
+                <span>${st.my_vote !== null ? pct + "%" : ""}</span>
+            </button>
+        `;
+    }).join("");
+    return `
+        <div class="poll-box" data-poll-id="${pollId}">
+            <div class="poll-q">📊 ${st.question}</div>
+            ${optsHtml}
+            <div class="poll-sub">Анонимный опрос • Голосов: ${total}</div>
+        </div>
+    `;
+}
+
+async function voteInPoll(pollId, optionIdx) {
+    try {
+        const st = await api("POST", `/api/polls/${pollId}/vote`, { option_idx: optionIdx });
+        pollsCache.set(pollId, st);
+        const el = document.querySelector(`.poll-box[data-poll-id="${pollId}"]`);
+        if (el) el.outerHTML = buildPollHtml(pollId);
+    } catch (err) { alert(err.message); }
+}
+
+/* --- Избранное (Saved Messages) --- */
+async function openSavedMessagesChat() {
+    try {
+        const savedChat = await api("POST", "/api/chats/saved");
+        switchDock("chats");
+        await loadChats();
+        openChat(savedChat.id);
+    } catch (err) { alert(err.message); }
+}
+
+/* --- Пересылка сообщений (Forward) --- */
+function openForwardModal(msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    showModalBox("↪️ Переслать сообщение", "420px");
+    const body = document.getElementById("modal-body");
+    const targets = chats.filter(c => canPostInChat(c));
+    body.innerHTML = `
+        <button type="button" class="btn-accent small" onclick="forwardToSaved(${msgId})">🔖 В Избранное (Saved Messages)</button>
+        <div class="card-label" style="margin-top:6px">Выберите чат или канал</div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">
+            ${targets.map(c => `
+                <div class="chat-item" style="padding:8px 10px;border-radius:12px;background:var(--surface)" onclick="executeForward(${msgId}, ${c.id})">
+                    <div class="chat-name" style="font-size:14px">${c.title}</div>
+                </div>
+            `).join("")}
+        </div>
+    `;
+}
+
+async function forwardToSaved(msgId) {
+    try {
+        const saved = await api("POST", "/api/chats/saved");
+        await executeForward(msgId, saved.id);
+    } catch (err) { alert(err.message); }
+}
+
+async function executeForward(msgId, targetChatId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    const author = m.sender?.display_name || "Пользователь";
+    const fwdText = m.text && !m.text.startsWith("[")
+        ? `↪️ Переслано от ${author}:\n${m.text}`
+        : (m.text || `↪️ Переслано от ${author}`);
+    try {
+        await api("POST", `/api/chats/${targetChatId}/messages`, {
+            text: fwdText,
+            image_url: m.image_url || "",
+            reply_to_id: null
+        });
+        closeModal();
+        await loadChats();
+        openChat(targetChatId);
+    } catch (err) { alert(err.message); }
+}
+/* --- Поиск по переписке --- */
+function toggleChatSearch(forceState = null) {
+    const bar = document.getElementById("chat-search-bar");
+    const inp = document.getElementById("chat-search-inp");
+    if (!bar) return;
+    const next = forceState !== null ? forceState : (bar.style.display === "none");
+    bar.style.display = next ? "flex" : "none";
+    if (next && inp) { inp.value = ""; inp.focus(); }
+    else {
+        document.querySelectorAll(".msg-row").forEach(r => { r.style.display = "flex"; });
+        const cnt = document.getElementById("chat-search-count");
+        if (cnt) cnt.textContent = "";
+    }
+}
+
+function filterChatMessages() {
+    const q = (document.getElementById("chat-search-inp")?.value || "").trim().toLowerCase();
+    let matched = 0;
+    document.querySelectorAll(".msg-row").forEach(row => {
+        const txt = row.textContent.toLowerCase();
+        const ok = !q || txt.includes(q);
+        row.style.display = ok ? "flex" : "none";
+        if (ok && q) matched++;
+    });
+    const cnt = document.getElementById("chat-search-count");
+    if (cnt) cnt.textContent = q ? `Найдено: ${matched}` : "";
+}
+
+/* --- Анимированные мини-игры в чате (🎲 🎯 🏀 🎰) --- */
+const DICE_GAMES = {
+    "🎲": ["⚀ (1)", "⚁ (2)", "⚂ (3)", "⚃ (4)", "⚄ (5)", "⚅ (6)"],
+    "🎯": ["Мимо!", "Молоко (1)", "В цель (5)", "Яблочко! 🎯"],
+    "🏀": ["Промах!", "От кольца...", "Точный бросок! 🔥"],
+    "🎰": ["🍒🍋BAR", "7️⃣🍋7️⃣", "💎💎🍒", "7️⃣7️⃣7️⃣ ДЖЕКПОТ!"]
+};
+
+function renderDiceGameHtml(rawText, msgId) {
+    const emoji = rawText.trim();
+    const outcomes = DICE_GAMES[emoji];
+    if (!outcomes) return null;
+    const idx = Math.abs(Number(msgId || 1) * 7 + emoji.charCodeAt(0)) % outcomes.length;
+    return `<div class="dice-bubble">${emoji}</div><div class="dice-res-lbl">${outcomes[idx]}</div>`;
+}
+
+/* --- Код-пароль на вход (4-значный PIN App Lock) --- */
+let pinBuffer = "";
+
+function updatePinSettingsLabel() {
+    const lbl = document.getElementById("pin-status-lbl");
+    const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
+    if (lbl) lbl.textContent = saved ? "Код-пароль включён (4 цифры)" : "Код-пароль не установлен";
+}
+
+function setupAppPinCode() {
+    const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
+    if (saved) {
+        if (confirm("Отключить код-пароль на вход?")) {
+            localStorage.removeItem(CACHE_PREFIX + "app_pin");
+            updatePinSettingsLabel();
+        }
+        return;
+    }
+    const p = prompt("Придумайте код-пароль из 4 цифр:");
+    if (!p) return;
+    if (!/^\d{4}$/.test(p.trim())) { alert("Код должен состоять ровно из 4 цифр"); return; }
+    localStorage.setItem(CACHE_PREFIX + "app_pin", p.trim());
+    updatePinSettingsLabel();
+    alert("Код-пароль успешно установлен!");
+}
+
+function checkAppPinLock() {
+    const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
+    const screen = document.getElementById("pin-lock-screen");
+    if (saved && screen) {
+        pinBuffer = "";
+        updatePinDots();
+        screen.style.display = "flex";
+    }
+}
+
+function updatePinDots() {
+    document.querySelectorAll("#pin-dots .pin-dot").forEach((d, i) => d.classList.toggle("filled", i < pinBuffer.length));
+}
+
+function pressPinKey(digit) {
+    if (pinBuffer.length >= 4) return;
+    pinBuffer += digit;
+    updatePinDots();
+    if (pinBuffer.length === 4) {
+        const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
+        if (pinBuffer === saved) {
+            document.getElementById("pin-lock-screen").style.display = "none";
+            pinBuffer = "";
+        } else {
+            const hint = document.getElementById("pin-lock-hint");
+            if (hint) { hint.style.color = "var(--danger)"; hint.textContent = "Неверный PIN-код"; }
+            setTimeout(() => { pinBuffer = ""; updatePinDots(); }, 350);
+        }
+    }
+}
+
+function pressPinBack() {
+    pinBuffer = pinBuffer.slice(0, -1);
+    updatePinDots();
+}
+
+function resetPinForgot() {
+    if (confirm("Сбросить PIN-код? Потребуется заново войти в аккаунт по паролю.")) {
+        localStorage.removeItem(CACHE_PREFIX + "app_pin");
+        logout();
+    }
+}
+
+/* --- Интеграция опросов, мини-игр, пересылки, историй и PIN в приложение --- */
+const _origRenderMessagesV15 = renderMessages;
+renderMessages = function(scrollBottom = false) {
+    _origRenderMessagesV15(scrollBottom);
+    const list = document.getElementById("msg-list");
+    if (!list) return;
+
+    messages.forEach(m => {
+        if (m.deleted) return;
+        const row = list.querySelector(`.msg-row[data-mid="${m.id}"]`);
+        if (!row) return;
+        const bubble = row.querySelector(".bubble");
+
+        if (bubble && m.text) {
+            if (m.text.startsWith("[poll]")) {
+                const pollId = Number(m.text.slice(6).trim());
+                const div = Array.from(bubble.children).find(el => el.textContent.startsWith("[poll]"));
+                if (div) div.innerHTML = buildPollHtml(pollId);
+            } else if (DICE_GAMES[m.text.trim()]) {
+                const div = Array.from(bubble.children).find(el => el.textContent.trim() === m.text.trim());
+                if (div) div.innerHTML = renderDiceGameHtml(m.text, m.id);
+            }
+        }
+
+        const acts = row.querySelector(".msg-actions");
+        if (acts && !acts.querySelector(".fwd-act-btn")) {
+            const fwdBtn = document.createElement("button");
+            fwdBtn.className = "fwd-act-btn";
+            fwdBtn.textContent = "↪️ Переслать";
+            fwdBtn.onclick = () => openForwardModal(m.id);
+            acts.appendChild(fwdBtn);
+        }
+    });
+};
+
+const _origStartAppV15 = startApp;
+startApp = async function(fromCache = false) {
+    await _origStartAppV15(fromCache);
+    checkAppPinLock();
+    updatePinSettingsLabel();
+    loadStories();
+};
+
+const _origConnectWSV15 = connectWS;
+connectWS = function() {
+    _origConnectWSV15();
+    if (!ws || ws._v15Hooked) return;
+    ws._v15Hooked = true;
+    const prev = ws.onmessage;
+    ws.onmessage = async function(e) {
+        let ev = null;
+        try { ev = JSON.parse(e.data); } catch {}
+        if (ev?.type === "stories_updated") {
+            loadStories();
+            return;
+        }
+        if (ev?.type === "poll_updated" && ev.poll_id && ev.state) {
+            pollsCache.set(ev.poll_id, ev.state);
+            const el = document.querySelector(`.poll-box[data-poll-id="${ev.poll_id}"]`);
+            if (el) el.outerHTML = buildPollHtml(ev.poll_id);
+            return;
+        }
+        if (prev) await prev.call(this, e);
+    };
+};
