@@ -1796,3 +1796,279 @@ input:focus, textarea:focus { border-color: var(--accent); }
     border: 2px solid var(--panel) !important;
     z-index: 25 !important;
 }
+/* ==================== iChat 1.5: ИСТОРИИ, ОПРОСЫ, ПОИСК ПО ЧАТУ, PIN-КОД И МИНИ-ИГРЫ ==================== */
+.stories-bar {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 8px 14px 10px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+    scrollbar-width: none;
+}
+.stories-bar::-webkit-scrollbar {
+    display: none;
+}
+.story-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    min-width: 58px;
+    max-width: 62px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.story-ring {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    padding: 2.5px;
+    background: linear-gradient(135deg, #38bdf8, #a855f7, #fbbf24);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+.story-ring.seen {
+    background: rgba(255, 255, 255, 0.22);
+}
+.story-ring.add-mine {
+    background: var(--surface);
+    border: 1.5px dashed var(--accent);
+}
+.story-ring .ava {
+    width: 45px !important;
+    height: 45px !important;
+    border: 2px solid var(--panel);
+    font-size: 16px;
+}
+.story-plus-badge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #09111e;
+    font-weight: 900;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid var(--panel);
+}
+.story-lbl {
+    font-size: 11px;
+    color: var(--subtext);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 60px;
+    font-weight: 600;
+}
+
+/* Просмотрщик историй */
+.story-viewer-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(5, 8, 16, 0.96);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+}
+.story-viewer-card {
+    width: 100%;
+    max-width: 410px;
+    height: 86vh;
+    max-height: 740px;
+    border-radius: 22px;
+    overflow: hidden;
+    position: relative;
+    background: #000;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.story-prog-row {
+    display: flex;
+    gap: 4px;
+    padding: 10px 12px 6px;
+    position: relative;
+    z-index: 4;
+}
+.story-prog-seg {
+    flex: 1;
+    height: 3px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.25);
+    overflow: hidden;
+}
+.story-prog-fill {
+    height: 100%;
+    background: #ffffff;
+    width: 0%;
+    transition: width 0.1s linear;
+}
+.story-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 12px;
+    position: relative;
+    z-index: 4;
+}
+.story-media-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    z-index: 1;
+}
+.story-foot-box {
+    position: relative;
+    z-index: 4;
+    padding: 16px 14px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.85) 0%, transparent 100%);
+    color: #fff;
+}
+
+/* Опросы (Polls) */
+.poll-box {
+    min-width: 230px;
+    max-width: 310px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.poll-q {
+    font-weight: 800;
+    font-size: 14.5px;
+    line-height: 1.3;
+}
+.poll-sub {
+    font-size: 11px;
+    opacity: 0.72;
+}
+.poll-opt {
+    position: relative;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.05);
+    padding: 8px 11px;
+    cursor: pointer;
+    overflow: hidden;
+    text-align: left;
+    color: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.poll-opt.voted {
+    border-color: var(--accent);
+}
+.poll-bar-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+    z-index: 0;
+    transition: width 0.3s ease;
+}
+.poll-opt span {
+    position: relative;
+    z-index: 1;
+}
+
+/* Поиск по переписке */
+.chat-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+}
+.chat-search-bar input {
+    flex: 1;
+    padding: 6px 10px;
+    font-size: 13px;
+}
+
+/* Анимированные мини-игры */
+.dice-bubble {
+    font-size: 46px;
+    line-height: 1.1;
+    text-align: center;
+    padding: 4px 8px;
+    animation: dicePop 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dice-res-lbl {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-align: center;
+    opacity: 0.85;
+    margin-top: 2px;
+}
+@keyframes dicePop {
+    0% { transform: scale(0.3) rotate(-25deg); }
+    70% { transform: scale(1.15) rotate(8deg); }
+    100% { transform: scale(1) rotate(0deg); }
+}
+
+/* Экран PIN-кода (App Lock) */
+.pin-lock-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    padding: 20px;
+}
+.pin-dots {
+    display: flex;
+    gap: 14px;
+    margin: 6px 0;
+}
+.pin-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid var(--accent);
+    transition: background 0.15s ease;
+}
+.pin-dot.filled {
+    background: var(--accent);
+}
+.pin-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 68px);
+    gap: 12px;
+}
+.pin-key {
+    height: 68px;
+    border-radius: 50%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 22px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.pin-key:active {
+    background: var(--accent);
+    color: #09111e;
+}
