@@ -1,76 +1,55 @@
-import logging
+"""Точка входа FastAPI-приложения iChat 1.5."""
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import db
 from .config import settings
-from .routers import admin, auth, chats, uploads, users, ws
+from .routers import admin, auth, chats, stories_polls, uploads, users, ws
 
-logging.basicConfig(level=logging.INFO)
-
-FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
-
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR / "frontend"
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_: FastAPI):
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    (settings.data_dir / "uploads").mkdir(parents=True, exist_ok=True)
     await db.init()
     yield
     await db.close()
 
+app = FastAPI(title="iChat 1.5", lifespan=lifespan)
 
-app = FastAPI(
-    title="iChat",
-    lifespan=lifespan,
-    docs_url="/docs" if settings.debug else None,
-    redoc_url=None,
-    openapi_url="/openapi.json" if settings.debug else None,
-)
+app.include_router(auth.router)
+app.include_router(users.router)
+app.include_router(chats.router)
+app.include_router(stories_polls.router)
+app.include_router(uploads.router)
+app.include_router(admin.router)
+app.include_router(ws.router)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
-for module in (auth, users, chats, uploads, admin, ws):
-    app.include_router(module.router)
-
-
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers.setdefault("X-Content-Type-Options", "nosniff")
-    response.headers.setdefault("X-Frame-Options", "DENY")
-    response.headers.setdefault("Referrer-Policy", "same-origin")
-    if request.url.path.startswith("/api/"):
-        response.headers.setdefault("Cache-Control", "no-store")
-    return response
-
-
-@app.get("/healthz", include_in_schema=False)
-async def healthz():
-    try:
-        await db.pool.fetchval("SELECT 1")
-    except Exception:
-        return JSONResponse({"status": "db_unavailable"}, status_code=503)
-    return {"status": "ok"}
-
-
-# Локальные загрузки отдаём только когда S3 не настроен
 if not settings.use_s3:
-    (settings.data_dir / "uploads").mkdir(parents=True, exist_ok=True)
-    app.mount("/uploads", StaticFiles(directory=settings.data_dir / "uploads"), name="uploads")
-
-app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
-
+    uploads_dir = settings.data_dir / "uploads"
+    uploads_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 @app.get("/", include_in_schema=False)
 async def index():
-    return FileResponse(FRONTEND / "index.html")
+    return FileResponse(
+        FRONTEND_DIR / "index.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+@app.get("/{full_path:path}", include_in_schema=False)
+async def spa_fallback(full_path: str):
+    if full_path.startswith(("api/", "ws", "static/", "uploads/")):
+        raise HTTPException(404)
+    return FileResponse(
+        FRONTEND_DIR / "index.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
