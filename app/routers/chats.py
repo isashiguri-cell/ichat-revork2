@@ -560,3 +560,7 @@ async def react_message(message_id: int, data: ReactIn, user: dict = Depends(act
         },
     )
     return {"status": "ok", "reactions": reactions_map, "my_reaction": my_emoji}
+@router.post("/upload/video")
+async def upload_gallery_video(file: UploadFile = File(...), user: dict = Depends(active_user)):
+    url = await storage.save_upload(file, "videos")
+    return {"url": url}
