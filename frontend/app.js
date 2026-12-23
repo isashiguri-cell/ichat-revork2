@@ -1,12 +1,13 @@
-/* ==================== iChat 1.0 — Full Telegram-Class Release ==================== */
-const CACHE_PREFIX = "ichat_rel1_";
+/* ==================== iChat 3.0 — Полная сборка (Часть 1/20) ==================== */
+const CACHE_PREFIX = "ichat_v3_";
 const SUPER_ADMIN = "ichat";
 
 let authMode = "login", captchaId = "", checkTimer = null, searchTimer = null, peopleTimer = null;
-let me = null, chats = [], activeChatId = null, messages = [], hasMore = false, peerLastReadId = 0;
-let onlineSet = new Set(), typingMap = new Map(), myStickers = [];
-let replyTo = null, editMsg = null, attachFile = null, ws = null, lastTypingSent = 0;
-let activeChatFolder = "all", adminQuery = "", admSearchTimer = null;
+let me = null, chats = [], activeChatId = null, activeChatObj = null, messages = [], hasMore = false, peerLastReadId = 0;
+let onlineSet = new Set(), typingMap = new Map(), myStickers = [], activeStories = [];
+let replyTo = null, editMsg = null, attachFile = null, ws = null, wsPingTimer = null, lastTypingSent = 0;
+let activeChatFolder = "all", mediaRecMode = "voice", mediaRecorder = null, recChunks = [], recTimer = null, recSec = 0;
+let holdTimer = null, isHoldingRec = false, pinBuffer = "", pickerTab = "emoji";
 let snowEnabled = localStorage.getItem(CACHE_PREFIX + "snow") !== "off";
 let soundEnabled = localStorage.getItem(CACHE_PREFIX + "sound") !== "off";
 
@@ -14,10 +15,10 @@ const ACCENTS = ["#38bdf8", "#fbbf24", "#3dd68c", "#ff5c77", "#a855f7", "#ec4899
 const PREMIUM_THEMES = new Set(["forest-mist", "material-peach", "ui-glass", "midnight-gold"]);
 const PRESET_FONTS = {
     system: { label: "Системный", css: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif", size: "15px" },
-    nunito: { label: "Округлый (Nunito)", css: "'Nunito', system-ui, sans-serif", size: "15px" },
-    minecraft: { label: "Minecraft (Пиксельный)", css: "'Press Start 2P', monospace", size: "12px" },
+    nunito: { label: "Nunito", css: "'Nunito', system-ui, sans-serif", size: "15px" },
+    minecraft: { label: "Minecraft", css: "'Press Start 2P', monospace", size: "12px" },
     mono: { label: "JetBrains Mono", css: "'JetBrains Mono', monospace", size: "14px" },
-    serif: { label: "Элегантный (Playfair)", css: "'Playfair Display', Georgia, serif", size: "15px" }
+    serif: { label: "Playfair", css: "'Playfair Display', Georgia, serif", size: "15px" }
 };
 const WALLPAPERS = [
     { name: "По умолчанию", css: "", thumb: "#111829" },
@@ -25,10 +26,9 @@ const WALLPAPERS = [
     { name: "Новогодняя ночь", css: "radial-gradient(circle at 80% 10%, #2e183b 0%, #0b101d 75%)", thumb: "linear-gradient(135deg, #2e183b, #0b101d)" },
     { name: "Золотой иней", css: "radial-gradient(circle at 50% 0%, #332712 0%, #0b101d 80%)", thumb: "linear-gradient(135deg, #332712, #0b101d)" }
 ];
-const QUICK_EMOJIS = ["🎄", "🥂", "❄️", "✨", "🎁", "❤️", "🔥", "😂", "👍", "😭", "😮", "🎉", "😎", "🤝", "💯", "🚀", "👑", "💎", "⚡", "🤯"];
-const BASE_REACTIONS = ["🎄", "❤️", "🔥", "🥂", "😂", "👍"];
-const PREM_REACTIONS = ["👑", "💎", "🚀", "⚡"];
-
+const QUICK_EMOJIS = ["🎄", "🥂", "❄️", "✨", "🎁", "❤️", "🔥", "😂", "👍", "😭", "😮", "🎉", "😎", "🤝", "💯", "🚀", "👑", "💎", "⚡", "🤯", "🥳", "🙏", "🥰", "🤔", "👀", "💀", "🤡", "🫡", "🫶", "😈", "🌟", "🍀"];
+const BASE_REACTIONS = ["🎄", "❤️", "🔥", "🥂", "😂", "👍", "❄️", "✨"];
+const PREM_REACTIONS = ["👑", "💎", "🚀", "⚡", "🤯", "💯"];
 const GIFTS_LIST = [
     { emoji: "🎄", name: "Новогодняя ёлка", prem: false },
     { emoji: "🧸", name: "Плюшевый мишка", prem: false },
@@ -41,18 +41,9 @@ const GIFTS_LIST = [
 ];
 
 const VERIFIED_SVG = `<span class="verified-badge" title="Подтверждённый аккаунт"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 2.1 3.1-.3.8 3 2.7 1.6-1.1 2.9 1.1 2.9-2.7 1.6-.8 3-3.1-.3L12 22l-2.4-2.1-3.1.3-.8-3-2.7-1.6 1.1-2.9L3 9.8l2.7-1.6.8-3 3.1.3L12 2zm-1.2 13.2l5.6-5.6-1.4-1.4-4.2 4.2-2-2-1.4 1.4 3.4 3.4z"/></svg></span>`;
-
-const DEFAULT_UPDATES = [
-    {
-        id: 1000,
-        title: "Релиз iChat 1.0 — Выход из беты! 🚀👑",
-        date: "20.12.2026",
-        text: "• Главный официальный канал iChat Official вместо общего чата\n• Полноценные каналы и группы как в Telegram (создание, админы, описание, аватарки, @ссылки)\n• Закрепление сообщений сверху чата и видеокружочки с камеры\n• Звёздные подарки на профиль, точное время «был(а) в сети» и iChat Premium"
-    }
-];
+const SVG_AI_BOT = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1.5"/><circle cx="9" cy="14" r="1.5"/><circle cx="15" cy="14" r="1.5"/></svg>`;
 
 const CacheStore = {
-    MAX_CHATS: 15,
     get(key, fallback = null) {
         try { const raw = localStorage.getItem(CACHE_PREFIX + key); return raw ? JSON.parse(raw) : fallback; }
         catch { return fallback; }
@@ -60,34 +51,22 @@ const CacheStore = {
     set(key, val) {
         try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(val)); } catch {}
     },
-    saveChatMsgs(chatId, incoming) {
-        if (!chatId || !Array.isArray(incoming) || !incoming.length) return;
-        const key = "msgs_" + chatId;
-        const map = new Map();
-        this.get(key, []).forEach(m => { if (m && m.id && !m._pending) map.set(m.id, m); });
-        incoming.forEach(m => { if (m && m.id && !m._pending) map.set(m.id, m); });
-        const merged = Array.from(map.values()).sort((a, b) => Number(a.id) - Number(b.id)).slice(-100);
-        let recent = this.get("recent", []).filter(id => id !== chatId);
-        recent.unshift(chatId);
-        if (recent.length > this.MAX_CHATS) {
-            recent.slice(this.MAX_CHATS).forEach(old => localStorage.removeItem(CACHE_PREFIX + "msgs_" + old));
-            recent = recent.slice(0, this.MAX_CHATS);
-        }
-        this.set("recent", recent);
-        this.set(key, merged);
-    },
     clearSession() {
         try {
             Object.keys(localStorage)
-                .filter(k => k.startsWith(CACHE_PREFIX + "me") || k.startsWith(CACHE_PREFIX + "msgs_") || k === CACHE_PREFIX + "recent")
+                .filter(k => k.startsWith(CACHE_PREFIX + "me") || k.startsWith(CACHE_PREFIX + "msgs_"))
                 .forEach(k => localStorage.removeItem(k));
         } catch {}
     }
 };
 
-function compressImageFile(file, maxSide = 1440, quality = 0.84) {
+function escHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function compressImageFile(file, maxSide = 1280, quality = 0.84) {
     return new Promise(resolve => {
-        if (!file || !file.type.startsWith("image/") || file.type === "image/gif" || file.size < 450 * 1024) return resolve(file);
+        if (!file || !file.type.startsWith("image/") || file.type === "image/gif" || file.size < 320 * 1024) return resolve(file);
         const img = new Image();
         const url = URL.createObjectURL(file);
         img.onload = () => {
@@ -110,12 +89,13 @@ function compressImageFile(file, maxSide = 1440, quality = 0.84) {
         img.src = url;
     });
 }
+
 async function api(method, url, body = null, isForm = false) {
-    if (isForm && body instanceof FormData && (url === "/api/upload/image" || url.endsWith("/avatar"))) {
+    if (isForm && body instanceof FormData) {
         const rawFile = body.get("file");
-        if (rawFile instanceof File) {
-            const maxS = url.endsWith("/avatar") ? 512 : 1440;
-            const comp = await compressImageFile(rawFile, maxS, 0.85);
+        if (rawFile instanceof File && rawFile.type.startsWith("image/")) {
+            const maxS = url.endsWith("/avatar") ? 480 : 1280;
+            const comp = await compressImageFile(rawFile, maxS, 0.84);
             body.set("file", comp, comp.name);
         }
     }
@@ -130,31 +110,35 @@ async function api(method, url, body = null, isForm = false) {
     if (!res.ok) throw new Error(typeof data?.detail === "string" ? data.detail : `Ошибка сервера (${res.status})`);
     return data;
 }
-
+/* ==================== Запуск приложения и PIN-код (Часть 2/20) ==================== */
 window.addEventListener("DOMContentLoaded", async () => {
     restoreCustomization();
     initCustomStudio();
-    initEmojiPicker();
+    initMediaPickers();
     initSnowfall();
-    initMobileUX();
     updateCountdown();
     setInterval(updateCountdown, 60000);
     document.addEventListener("paste", handlePasteImage);
 
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/static/sw.js").catch(() => {});
 
-    const cachedMe = CacheStore.get("me");
-    if (cachedMe) { me = cachedMe; startApp(true); }
+    const savedPin = localStorage.getItem(CACHE_PREFIX + "app_pin");
+    updatePinStatusLabel();
+    if (savedPin && savedPin.length === 4) {
+        document.getElementById("pin-lock-screen").style.display = "flex";
+    }
+
+    const urlParams = new URLSearchParams(location.search);
+    const refCode = urlParams.get("ref");
+    if (refCode) localStorage.setItem(CACHE_PREFIX + "pending_ref", refCode);
 
     try {
         me = await api("GET", "/api/me");
         if (me.username?.toLowerCase() === SUPER_ADMIN) { me.role = "admin"; me.verified = true; me.is_premium = true; }
         CacheStore.set("me", me);
-        if (!cachedMe) await startApp(false);
-        else { paintMe(); await loadChats(); }
+        await startApp();
 
-        const params = new URLSearchParams(location.search);
-        const dmUser = params.get("dm");
+        const dmUser = urlParams.get("dm");
         if (dmUser) {
             history.replaceState({}, "", "/");
             const chat = await api("POST", "/api/chats/dm", { username: dmUser });
@@ -168,8 +152,78 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
 });
 
+async function startApp() {
+    document.getElementById("auth-screen").style.display = "none";
+    document.getElementById("app-screen").style.display = "flex";
+    paintMe();
+    connectWS();
+    await Promise.all([loadChats(), loadStories(), loadMyStickers()]);
+    renderUpdates();
+}
+
 function hasPremium() {
     return Boolean(me?.is_premium) || (me?.username || "").toLowerCase() === SUPER_ADMIN;
+}
+
+function isAdminUser() {
+    return me?.role === "admin" || (me?.username || "").toLowerCase() === SUPER_ADMIN;
+}
+
+function pressPinKey(digit) {
+    if (pinBuffer.length >= 4) return;
+    pinBuffer += digit;
+    renderPinDots();
+    if (pinBuffer.length === 4) {
+        const expected = localStorage.getItem(CACHE_PREFIX + "app_pin");
+        if (pinBuffer === expected) {
+            pinBuffer = "";
+            renderPinDots();
+            document.getElementById("pin-lock-screen").style.display = "none";
+        } else {
+            const hint = document.getElementById("pin-lock-hint");
+            if (hint) { hint.textContent = "Неверный PIN-код!"; hint.style.color = "var(--danger, #f87171)"; }
+            setTimeout(() => { pinBuffer = ""; renderPinDots(); }, 350);
+        }
+    }
+}
+
+function pressPinBack() {
+    pinBuffer = pinBuffer.slice(0, -1);
+    renderPinDots();
+}
+
+function renderPinDots() {
+    document.querySelectorAll("#pin-dots .pin-dot").forEach((d, i) => d.classList.toggle("filled", i < pinBuffer.length));
+}
+
+function resetPinForgot() {
+    if (!confirm("Сбросить PIN-код? Для безопасности будет выполнен выход из аккаунта.")) return;
+    localStorage.removeItem(CACHE_PREFIX + "app_pin");
+    logout();
+}
+
+function setupAppPinCode() {
+    const cur = localStorage.getItem(CACHE_PREFIX + "app_pin");
+    const promptMsg = cur
+        ? "PIN-код уже установлен.\nВведите новый 4-значный PIN или оставьте пустым для отключения:"
+        : "Придумайте 4-значный код-пароль (только цифры):";
+    const code = prompt(promptMsg);
+    if (code === null) return;
+    if (cur && code.trim() === "") {
+        localStorage.removeItem(CACHE_PREFIX + "app_pin");
+        updatePinStatusLabel();
+        alert("Код-пароль отключён");
+        return;
+    }
+    if (!/^\d{4}$/.test(code.trim())) { alert("PIN-код должен состоять ровно из 4 цифр!"); return; }
+    localStorage.setItem(CACHE_PREFIX + "app_pin", code.trim());
+    updatePinStatusLabel();
+    alert("Код-пароль сохранён!");
+}
+
+function updatePinStatusLabel() {
+    const lbl = document.getElementById("pin-status-lbl");
+    if (lbl) lbl.textContent = localStorage.getItem(CACHE_PREFIX + "app_pin") ? "Код-пароль активен (4 цифры)" : "Код-пароль не установлен";
 }
 
 function updateCountdown() {
@@ -186,7 +240,9 @@ function initSnowfall() {
     const ctx = canvas.getContext("2d");
     let w = canvas.width = window.innerWidth, h = canvas.height = window.innerHeight;
     window.addEventListener("resize", () => { w = canvas.width = window.innerWidth; h = canvas.height = window.innerHeight; });
-    const flakes = Array.from({ length: 42 }, () => ({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.4 + 1, s: Math.random() * 0.7 + 0.35, d: Math.random() * 1.5 }));
+    const flakes = Array.from({ length: 42 }, () => ({
+        x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.4 + 1, s: Math.random() * 0.7 + 0.35, d: Math.random() * 1.5
+    }));
     (function draw() {
         ctx.clearRect(0, 0, w, h);
         if (snowEnabled) {
@@ -209,7 +265,7 @@ function toggleSnow() {
     const btn = document.getElementById("snow-toggle-btn");
     if (btn) btn.textContent = snowEnabled ? "Включён" : "Выключен";
 }
-
+/* ==================== Дизайн, Темы, Шрифты и Уведомления (Часть 3/20) ==================== */
 function applySiteTheme(themeName, resetOverrides = true) {
     if (PREMIUM_THEMES.has(themeName) && me && !hasPremium()) { openPremiumModal(); return; }
     if (resetOverrides) {
@@ -223,6 +279,7 @@ function applySiteTheme(themeName, resetOverrides = true) {
     document.getElementById("meta-theme-color")?.setAttribute("content", colors[themeName] || "#0b101d");
     initCustomStudio();
 }
+
 function restoreCustomization() {
     applySiteTheme(localStorage.getItem(CACHE_PREFIX + "theme") || "new-year", false);
     const snowBtn = document.getElementById("snow-toggle-btn");
@@ -279,7 +336,10 @@ function uploadCustomFont(e) {
     if (!hasPremium()) { openPremiumModal(); return; }
     if (f.size > 3 * 1024 * 1024) { alert("Максимум 3 МБ"); return; }
     const r = new FileReader();
-    r.onload = () => { try { localStorage.setItem(CACHE_PREFIX + "font_data", r.result); localStorage.setItem(CACHE_PREFIX + "font_name", f.name); } catch {} injectFontFace(r.result, f.name); };
+    r.onload = () => {
+        try { localStorage.setItem(CACHE_PREFIX + "font_data", r.result); localStorage.setItem(CACHE_PREFIX + "font_name", f.name); } catch {}
+        injectFontFace(r.result, f.name);
+    };
     r.readAsDataURL(f);
 }
 
@@ -294,11 +354,18 @@ function uploadWallpaper(e) {
     if (!f) return;
     if (!hasPremium()) { openPremiumModal(); return; }
     const r = new FileReader();
-    r.onload = () => { const css = `url('${r.result}')`; try { localStorage.setItem(CACHE_PREFIX + "wall", css); } catch {} document.documentElement.style.setProperty("--chat-wall", css); };
+    r.onload = () => {
+        const css = `url('${r.result}')`;
+        try { localStorage.setItem(CACHE_PREFIX + "wall", css); } catch {}
+        document.documentElement.style.setProperty("--chat-wall", css);
+    };
     r.readAsDataURL(f);
 }
 
-function resetCustom() { applySiteTheme("new-year", true); applyPresetFont("system"); }
+function resetCustom() {
+    applySiteTheme("new-year", true);
+    applyPresetFont("system");
+}
 
 function requestPushAndSound() {
     soundEnabled = !soundEnabled;
@@ -323,10 +390,10 @@ function showPushNotify(msg) {
     playBellSound();
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     if (document.visibilityState === "visible" && msg.chat_id === activeChatId) return;
-    const n = new Notification(msg.sender?.display_name || "iChat 1.0", { body: msg.text || "Новое сообщение", tag: "ichat-" + msg.chat_id });
+    const n = new Notification(msg.sender?.display_name || "iChat 3.0", { body: msg.text || "Новое сообщение", tag: "ichat-" + msg.chat_id });
     n.onclick = () => { window.focus(); openChat(msg.chat_id); n.close(); };
 }
-
+/* ==================== Авторизация, Telegram Login и Выход (Часть 4/20) ==================== */
 function loginWithTelegram() {
     const tg = prompt("Введите ваш @username в Telegram для быстрого входа:");
     if (!tg || !tg.trim()) return;
@@ -336,7 +403,8 @@ function loginWithTelegram() {
     document.getElementById("f-display").value = clean;
     document.getElementById("f-pass").focus();
     const err = document.getElementById("auth-error");
-    err.style.color = "var(--accent)"; err.textContent = "Придумайте пароль для привязки @" + clean;
+    err.style.color = "var(--accent)";
+    err.textContent = "Придумайте пароль для привязки @" + clean;
 }
 
 function switchAuthTab(mode) {
@@ -359,7 +427,8 @@ function checkUsername(val) {
     checkTimer = setTimeout(async () => {
         try {
             const r = await api("GET", "/api/auth/check-username?u=" + encodeURIComponent(val.trim()));
-            hint.textContent = r.message; hint.className = "hint " + (r.available ? "ok" : "err");
+            hint.textContent = r.message;
+            hint.className = "hint " + (r.available ? "ok" : "err");
         } catch {}
     }, 300);
 }
@@ -367,33 +436,53 @@ function checkUsername(val) {
 async function loadCaptcha() {
     try {
         const c = await api("GET", "/api/captcha");
-        captchaId = c.captcha_id; document.getElementById("captcha-q").textContent = c.question; document.getElementById("f-captcha").value = "";
-    } catch { document.getElementById("captcha-q").textContent = "Ошибка капчи"; }
+        captchaId = c.captcha_id;
+        document.getElementById("captcha-q").textContent = c.question;
+        document.getElementById("f-captcha").value = "";
+    } catch {
+        document.getElementById("captcha-q").textContent = "Ошибка капчи";
+    }
 }
 
 async function submitAuth(e) {
     e.preventDefault();
-    const username = document.getElementById("f-user").value.trim(), password = document.getElementById("f-pass").value;
-    const errEl = document.getElementById("auth-error"); errEl.textContent = "";
+    const username = document.getElementById("f-user").value.trim();
+    const password = document.getElementById("f-pass").value;
+    const errEl = document.getElementById("auth-error");
+    errEl.textContent = "";
     try {
         if (authMode === "register") {
             me = await api("POST", "/api/auth/register", {
-                username, password, display_name: document.getElementById("f-display").value.trim(),
-                captcha_id: captchaId, captcha_answer: document.getElementById("f-captcha").value.trim(),
-                website_trap: document.getElementById("f-trap").value
+                username,
+                password,
+                display_name: document.getElementById("f-display").value.trim(),
+                captcha_id: captchaId,
+                captcha_answer: document.getElementById("f-captcha").value.trim(),
+                website: document.getElementById("f-trap").value
             });
         } else {
             me = await api("POST", "/api/auth/login", { username, password });
         }
         if (me.username?.toLowerCase() === SUPER_ADMIN) { me.role = "admin"; me.verified = true; me.is_premium = true; }
         CacheStore.set("me", me);
-        await startApp(false);
+        await startApp();
     } catch (err) {
         errEl.textContent = err.message;
         if (authMode === "register") loadCaptcha();
     }
 }
-/* --- Навигация, Бейджи, Профиль и Подарки --- */
+
+async function logout() {
+    try { await api("POST", "/api/auth/logout"); } catch {}
+    if (ws) { try { ws.close(); } catch {} ws = null; }
+    clearInterval(wsPingTimer);
+    CacheStore.clearSession();
+    me = null; chats = []; activeChatId = null; messages = [];
+    document.getElementById("app-screen").style.display = "none";
+    document.getElementById("pin-lock-screen").style.display = "none";
+    document.getElementById("auth-screen").style.display = "flex";
+}
+/* ==================== Навигация, Модальные окна и Аватары (Часть 5/20) ==================== */
 function switchDock(tabName) {
     document.querySelectorAll(".tab-view").forEach(el => { el.style.display = "none"; el.classList.remove("active"); });
     const target = document.getElementById("view-" + tabName);
@@ -403,7 +492,28 @@ function switchDock(tabName) {
     if (tabName === "updates") renderUpdates();
 }
 
-function isUserVerified(u) { return Boolean(u?.verified) || (u?.username || "").toLowerCase() === SUPER_ADMIN; }
+function showModalBox(title, maxWidth = "460px") {
+    const bg = document.getElementById("modal-bg");
+    const card = bg.querySelector(".modal-card");
+    if (card) card.style.maxWidth = maxWidth;
+    document.getElementById("modal-title").textContent = title;
+    document.getElementById("modal-body").innerHTML = "";
+    bg.style.display = "flex";
+}
+
+function closeModal() {
+    document.getElementById("modal-bg").style.display = "none";
+}
+
+function openLightbox(src) {
+    if (!src) return;
+    document.getElementById("lightbox-img").src = src;
+    document.getElementById("lightbox").style.display = "flex";
+}
+
+function isUserVerified(u) {
+    return Boolean(u?.verified) || (u?.username || "").toLowerCase() === SUPER_ADMIN;
+}
 
 function renderBadgesHtml(u) {
     if (!u) return "";
@@ -420,12 +530,14 @@ function getGradClass(u) {
     return isPrem ? `name-grad-${u.name_color}` : "";
 }
 
-function getPublicId(user) {
-    if (user?.public_id) return user.public_id;
-    const key = CACHE_PREFIX + "pub_id_" + (user?.id || 0);
-    let saved = localStorage.getItem(key);
-    if (!saved) { saved = String(10000000 + Math.floor(Math.random() * 89999999)); localStorage.setItem(key, saved); }
-    return saved;
+function renderAvaHtml(obj, extraClass = "") {
+    const name = obj?.display_name || obj?.title || obj?.username || "?";
+    const url = obj?.avatar_url || "";
+    const letter = escHtml(name.trim().charAt(0).toUpperCase() || "?");
+    if (url) {
+        return `<div class="ava ${extraClass}"><img src="${escHtml(url)}" alt="" onerror="this.remove()">${letter}</div>`;
+    }
+    return `<div class="ava ${extraClass}">${letter}</div>`;
 }
 
 function formatLastSeen(isoStr, isOnline, stealth = false) {
@@ -440,11 +552,209 @@ function formatLastSeen(isoStr, isOnline, stealth = false) {
     return "был(а) " + new Date(isoStr).toLocaleDateString("ru-RU");
 }
 
+function formatTime(iso) {
+    if (!iso) return "";
+    try { return new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }); }
+    catch { return ""; }
+}
+/* ==================== Профиль, Обложки и Подарки (Часть 6/20) ==================== */
+function getPublicId(user) {
+    if (user?.public_id) return user.public_id;
+    const key = CACHE_PREFIX + "pub_id_" + (user?.id || 0);
+    let saved = localStorage.getItem(key);
+    if (!saved) { saved = String(10000000 + Math.floor(Math.random() * 89999999)); localStorage.setItem(key, saved); }
+    return saved;
+}
+
+function paintMe() {
+    if (!me) return;
+    const dockAva = document.getElementById("dock-ava-circle");
+    if (dockAva) {
+        dockAva.innerHTML = me.avatar_url
+            ? `<img src="${escHtml(me.avatar_url)}" style="width:24px;height:24px;border-radius:50%;object-fit:cover">`
+            : `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`;
+    }
+
+    const profAva = document.getElementById("prof-ava");
+    if (profAva) {
+        const letter = escHtml((me.display_name || me.username || "U").charAt(0).toUpperCase());
+        profAva.innerHTML = me.avatar_url ? `<img src="${escHtml(me.avatar_url)}" alt="" onerror="this.remove()">${letter}` : letter;
+    }
+
+    const coverBox = document.getElementById("tg-cover-box");
+    if (coverBox) {
+        coverBox.style.background = me.profile_cover
+            ? (me.profile_cover.startsWith("data:") || me.profile_cover.startsWith("http") || me.profile_cover.startsWith("/")
+                ? `url('${me.profile_cover}') center/cover no-repeat`
+                : me.profile_cover)
+            : "linear-gradient(135deg, #1d4ed8, #7e22ce)";
+    }
+
+    const titleEl = document.getElementById("prof-name-title");
+    if (titleEl) {
+        titleEl.innerHTML = `<span class="${getGradClass(me)}">${escHtml(me.display_name)}</span> ${renderBadgesHtml(me)}`;
+    }
+    const subEl = document.getElementById("prof-tag-sub");
+    if (subEl) subEl.textContent = me.stealth_mode ? "режим Невидимка" : "в сети";
+
+    document.getElementById("prof-id-line").textContent = getPublicId(me);
+    document.getElementById("prof-un-val").textContent = "@" + me.username;
+
+    const bioRow = document.getElementById("prof-bio-row");
+    if (bioRow) {
+        bioRow.style.display = me.bio ? "block" : "none";
+        document.getElementById("prof-bio-val").textContent = me.bio || "";
+    }
+    const bdayRow = document.getElementById("prof-bday-row");
+    if (bdayRow) {
+        bdayRow.style.display = me.birthday ? "block" : "none";
+        document.getElementById("prof-bday-line").textContent = me.birthday || "";
+    }
+
+    document.getElementById("edit-display").value = me.display_name || "";
+    document.getElementById("edit-username").value = me.username || "";
+    document.getElementById("edit-bio").value = me.bio || "";
+    document.getElementById("edit-bday").value = me.birthday || "";
+
+    const isPrem = hasPremium();
+    document.getElementById("prem-btn-label").textContent = isPrem ? "iChat Premium активен 👑" : "iChat Premium — открыть возможности";
+    const premCard = document.getElementById("prem-settings-card");
+    if (premCard) premCard.style.display = isPrem ? "block" : "none";
+    const stealthBtn = document.getElementById("stealth-toggle-btn");
+    if (stealthBtn) stealthBtn.textContent = me.stealth_mode ? "Вкл" : "Выкл";
+
+    const admBox = document.getElementById("update-admin-box");
+    if (admBox) admBox.style.display = isAdminUser() ? "block" : "none";
+}
+
+function copyMyPublicId() {
+    const id = getPublicId(me);
+    navigator.clipboard?.writeText(id).then(() => alert("ID скопирован: " + id));
+}
+
 function copyMyProfileLink() {
     if (!me?.username) return;
     const link = `${location.origin}/?dm=${encodeURIComponent(me.username)}`;
-    if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => alert("Ссылка на ваш профиль скопирована:\n" + link));
-    else prompt("Скопируйте ссылку на ваш профиль:", link);
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => alert("Ссылка скопирована:\n" + link));
+    else prompt("Ссылка на профиль:", link);
+}
+
+async function saveProfile() {
+    try {
+        me = await api("PATCH", "/api/me", {
+            display_name: document.getElementById("edit-display").value.trim(),
+            username: document.getElementById("edit-username").value.trim(),
+            bio: document.getElementById("edit-bio").value.trim(),
+            birthday: document.getElementById("edit-bday").value.trim()
+        });
+        CacheStore.set("me", me);
+        paintMe();
+        alert("Профиль сохранён!");
+    } catch (err) { alert(err.message); }
+}
+
+async function uploadAvatar(e) {
+    const file = e.target.files?.[0]; e.target.value = "";
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+        me = await api("POST", "/api/me/avatar", fd, true);
+        CacheStore.set("me", me);
+        paintMe();
+        await loadChats();
+    } catch (err) { alert(err.message); }
+}
+
+function openProfileCoverModal() {
+    showModalBox("Фон (обложка) профиля", "420px");
+    const presets = [
+        "linear-gradient(135deg, #1d4ed8, #7e22ce)",
+        "linear-gradient(135deg, #0f766e, #0284c7)",
+        "linear-gradient(135deg, #b45309, #be123c)",
+        "linear-gradient(135deg, #1e293b, #0f172a)"
+    ];
+    document.getElementById("modal-body").innerHTML = `
+        <div class="wall-grid" style="margin-bottom:12px">
+            ${presets.map(p => `<div class="wall-thumb" style="background:${p}" onclick="setProfileCover('${p}')"></div>`).join("")}
+        </div>
+        <label class="btn-accent" style="display:block;text-align:center;cursor:pointer">
+            Загрузить фото обложки
+            <input type="file" accept="image/*" style="display:none" onchange="uploadProfileCoverFile(event)">
+        </label>
+    `;
+}
+
+async function setProfileCover(val) {
+    try {
+        me = await api("PATCH", "/api/me", { profile_cover: val });
+        CacheStore.set("me", me);
+        paintMe();
+        closeModal();
+    } catch (err) { alert(err.message); }
+}
+
+function uploadProfileCoverFile(e) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    compressImageFile(f, 960, 0.82).then(comp => {
+        const r = new FileReader();
+        r.onload = () => setProfileCover(r.result);
+        r.readAsDataURL(comp);
+    });
+}
+/* ==================== Чужие профили, Подарки и Premium (Часть 7/20) ==================== */
+async function openUserProfileModal(username) {
+    if (!username) return;
+    const clean = username.replace(/^@/, "");
+    showModalBox("Профиль @" + clean, "440px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка профиля...</div>`;
+    try {
+        const u = await api("GET", `/api/users/${encodeURIComponent(clean)}/profile`);
+        const coverBg = u.profile_cover
+            ? (u.profile_cover.startsWith("data:") || u.profile_cover.startsWith("http") || u.profile_cover.startsWith("/")
+                ? `url('${u.profile_cover}') center/cover no-repeat`
+                : u.profile_cover)
+            : "linear-gradient(135deg, #1d4ed8, #7e22ce)";
+        body.innerHTML = `
+            <div class="tg-hero-profile" style="margin-bottom:12px">
+                <div class="tg-hero-cover" style="height:95px;background:${coverBg}"></div>
+                <div class="tg-hero-body" style="padding-top:0">
+                    <div style="margin-top:-36px;display:flex;justify-content:center">${renderAvaHtml(u, "big")}</div>
+                    <div class="tg-hero-name" style="margin-top:8px"><span class="${getGradClass(u)}">${escHtml(u.display_name)}</span> ${renderBadgesHtml(u)}</div>
+                    <div class="tg-hero-status">${formatLastSeen(u.last_seen_at, u.online, u.stealth)}</div>
+                </div>
+            </div>
+            <div class="tg-info-sheet" style="margin-bottom:12px">
+                <div class="tg-info-row"><div class="tg-info-val">@${escHtml(u.username)}</div><div class="tg-info-lbl">Юзернейм</div></div>
+                ${u.bio ? `<div class="tg-info-row"><div class="tg-info-val">${escHtml(u.bio)}</div><div class="tg-info-lbl">О себе</div></div>` : ""}
+                ${u.birthday ? `<div class="tg-info-row"><div class="tg-info-val">${escHtml(u.birthday)}</div><div class="tg-info-lbl">День рождения</div></div>` : ""}
+            </div>
+            ${u.id !== me.id ? `
+                <div class="row-btns" style="margin-bottom:12px">
+                    <button type="button" class="btn-accent small" onclick="startDmWith('${escHtml(u.username)}')">Написать сообщение</button>
+                    <button type="button" class="btn-ghost" onclick="openSendGiftModal(${u.id}, '${escHtml(u.display_name)}')">🎁 Подарить подарок</button>
+                </div>
+            ` : ""}
+            <div class="card-label">Подарки (${(u.gifts || []).length})</div>
+            ${(u.gifts || []).length ? `<div class="gifts-grid" style="grid-template-columns:repeat(3,1fr)">${u.gifts.map(g => `
+                <div class="gift-card" title="От ${escHtml(g.from_display)}: ${escHtml(g.comment)}">
+                    <span class="g-em">${g.gift_emoji}</span>
+                    <span class="g-nm">${escHtml(g.gift_name)}</span>
+                </div>
+            `).join("")}</div>` : `<div class="empty-hint">Подарков пока нет</div>`}
+        `;
+    } catch (err) { body.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+async function startDmWith(username) {
+    try {
+        const chat = await api("POST", "/api/chats/dm", { username });
+        closeModal();
+        await loadChats();
+        openChat(chat.id);
+    } catch (err) { alert(err.message); }
 }
 
 async function openMyGiftsModal() {
@@ -458,256 +768,100 @@ async function openMyGiftsModal() {
             return;
         }
         body.innerHTML = `<div class="gifts-grid" style="grid-template-columns:repeat(3,1fr)">${gifts.map(g => `
-            <div class="gift-card" title="От: ${g.from_display}${g.comment ? " — " + g.comment : ""}">
+            <div class="gift-card" title="От: ${escHtml(g.from_display)}${g.comment ? " — " + escHtml(g.comment) : ""}">
                 <span class="g-em">${g.gift_emoji}</span>
-                <span class="g-nm">${g.gift_name}</span>
-                <span style="font-size:10px;color:var(--accent);display:block;margin-top:2px">от ${g.from_display}</span>
+                <span class="g-nm">${escHtml(g.gift_name)}</span>
+                <span style="font-size:10px;color:var(--accent);display:block;margin-top:2px">от ${escHtml(g.from_display)}</span>
             </div>
         `).join("")}</div>`;
     } catch { body.innerHTML = `<div class="empty-hint">Ошибка загрузки подарков</div>`; }
 }
 
-async function openSendGiftModal(targetUserId, targetName) {
+let selectedGiftEmoji = "🎄";
+function openSendGiftModal(targetUserId, targetName) {
+    selectedGiftEmoji = "🎄";
     showModalBox(`🎁 Подарок для ${targetName}`, "440px");
-    const body = document.getElementById("modal-body");
-    const isPrem = hasPremium();
-    body.innerHTML = `
-        <div class="gifts-grid">
+    document.getElementById("modal-body").innerHTML = `
+        <div class="gifts-grid" style="margin-bottom:10px">
             ${GIFTS_LIST.map((g, idx) => `
-                <div class="gift-card ${idx === 0 ? "active" : ""}" data-em="${g.emoji}" onclick="selectGiftCard(this, '${g.emoji}', ${g.prem})">
+                <div class="gift-card ${idx === 0 ? "active" : ""}" onclick="document.querySelectorAll('#modal-body .gift-card').forEach(c=>c.classList.remove('active'));this.classList.add('active');selectedGiftEmoji='${g.emoji}'">
                     <span class="g-em">${g.emoji}</span>
                     <span class="g-nm">${g.name}</span>
                     ${g.prem ? `<span style="font-size:9px;color:#fbbf24">👑 VIP</span>` : ""}
                 </div>
             `).join("")}
         </div>
-        <input id="gift-comment-inp" type="text" placeholder="Подпись к подарку (необязательно)" maxlength="120">
-        <button type="button" class="btn-accent" onclick="confirmSendGift(${targetUserId})">Отправить подарок</button>
+        <input id="gift-comment-inp" type="text" placeholder="Подпись к подарку (необязательно)" maxlength="120" style="margin-bottom:10px">
+        <button type="button" class="btn-accent" onclick="submitSendGift(${targetUserId})">Отправить подарок</button>
     `;
-    window._selectedGiftEmoji = GIFTS_LIST[0].emoji;
 }
 
-function selectGiftCard(el, emoji, premOnly) {
-    if (premOnly && !hasPremium()) { openPremiumModal(); return; }
-    window._selectedGiftEmoji = emoji;
-    document.querySelectorAll(".gift-card").forEach(c => c.style.borderColor = "var(--border)");
-    el.style.borderColor = "var(--accent)";
-}
-
-async function confirmSendGift(targetUserId) {
-    const emoji = window._selectedGiftEmoji || "🎄";
-    const comment = document.getElementById("gift-comment-inp")?.value.trim() || "";
+async function submitSendGift(targetUserId) {
     try {
-        await api("POST", `/api/users/${targetUserId}/gift`, { emoji, comment });
+        await api("POST", `/api/users/${targetUserId}/gift`, {
+            emoji: selectedGiftEmoji,
+            comment: document.getElementById("gift-comment-inp")?.value.trim() || ""
+        });
+        alert("Подарок успешно отправлен!");
         closeModal();
-        alert(`Подарок ${emoji} успешно отправлен!`);
     } catch (err) { alert(err.message); }
-}
-
-async function startApp(fromCache = false) {
-    document.getElementById("auth-screen").style.display = "none";
-    document.getElementById("app-screen").style.display = "flex";
-    const pushBtn = document.getElementById("push-btn"); if (pushBtn) pushBtn.textContent = soundEnabled ? "🔔" : "🔕";
-    paintMe(); renderUpdates();
-    if (!fromCache) await loadChats();
-    connectWS();
-}
-
-function paintMe() {
-    const isSuper = me.username?.toLowerCase() === SUPER_ADMIN;
-    if (isSuper) { me.role = "admin"; me.verified = true; me.is_premium = true; }
-    const isPrem = hasPremium();
-
-    const titleEl = document.getElementById("prof-name-title");
-    if (titleEl) titleEl.innerHTML = `<span class="${getGradClass(me)}">${me.display_name}</span>${renderBadgesHtml(me)}`;
-    document.getElementById("prof-tag-sub").textContent = "@" + me.username + " • в сети";
-    const idEl = document.getElementById("prof-id-line"); if (idEl) idEl.textContent = `ID: ${getPublicId(me)}`;
-
-    document.getElementById("edit-display").value = me.display_name;
-    document.getElementById("edit-username").value = me.username;
-    const bioInp = document.getElementById("edit-bio"); if (bioInp) bioInp.value = localStorage.getItem(CACHE_PREFIX + "bio_" + me.id) || "";
-
-    const avaEl = document.getElementById("prof-ava");
-    setAva(avaEl, me.avatar_url, me.display_name);
-    avaEl.classList.toggle("prem-ring", isPrem);
-
-    const dockAva = document.getElementById("dock-ava-circle");
-    if (me.avatar_url) dockAva.innerHTML = `<img src="${me.avatar_url}" alt="">`;
-    else dockAva.textContent = (me.display_name || "U")[0].toUpperCase();
-
-    const premBtnLabel = document.getElementById("prem-btn-label");
-    if (premBtnLabel) premBtnLabel.textContent = isPrem ? "👑 iChat Premium активен — управление" : "👑 iChat Premium — открыть возможности (149 ₽)";
-
-    const premCard = document.getElementById("prem-settings-card");
-    if (premCard) {
-        premCard.style.display = isPrem ? "flex" : "none";
-        document.querySelectorAll("#prem-color-btns button").forEach(b => b.classList.toggle("active", b.dataset.col === (me.name_color || "")));
-        const stBtn = document.getElementById("stealth-toggle-btn"); if (stBtn) stBtn.textContent = me.stealth_mode ? "Вкл (скрыт)" : "Выкл";
-    }
-
-    document.getElementById("admin-open-btn").style.display = me.role === "admin" ? "flex" : "none";
-    const updBox = document.getElementById("update-admin-box"); if (updBox) updBox.style.display = isSuper ? "block" : "none";
-
-    const frozen = me.status === "frozen" && !isSuper;
-    document.getElementById("frozen-banner").style.display = frozen ? "block" : "none";
-    document.getElementById("composer").style.display = frozen ? "none" : "block";
-}
-
-function setAva(el, url, name) {
-    if (!el) return;
-    if (url) {
-        el.innerHTML = `<img src="${url}" alt="">`;
-        const img = el.querySelector("img");
-        if (img) img.onerror = () => { el.textContent = (name || "U")[0].toUpperCase(); };
-    } else el.textContent = (name || "U")[0].toUpperCase();
-}
-
-async function saveProfile() {
-    try {
-        const display_name = document.getElementById("edit-display").value.trim(), username = document.getElementById("edit-username").value.trim();
-        localStorage.setItem(CACHE_PREFIX + "bio_" + me.id, document.getElementById("edit-bio")?.value.trim() || "");
-        me = await api("PATCH", "/api/me", { display_name, username });
-        CacheStore.set("me", me); paintMe(); alert("Профиль сохранён");
-    } catch (err) { alert(err.message); }
-}
-
-async function uploadAvatar(e) {
-    const file = e.target.files?.[0]; e.target.value = "";
-    if (!file) return;
-    try {
-        const fd = new FormData(); fd.append("file", file);
-        me = await api("POST", "/api/me/avatar", fd, true);
-        CacheStore.set("me", me); paintMe(); loadChats();
-    } catch (err) { alert(err.message); }
-}
-
-async function logout() { try { await api("POST", "/api/auth/logout"); } catch {} CacheStore.clearSession(); location.reload(); }
-/* --- Обновления и iChat Premium --- */
-function getUpdatesList() {
-    try { const s = localStorage.getItem(CACHE_PREFIX + "changelog"); return s ? JSON.parse(s) : DEFAULT_UPDATES; }
-    catch { return DEFAULT_UPDATES; }
-}
-
-function renderUpdates() {
-    const feed = document.getElementById("updates-feed");
-    if (!feed) return;
-    const isSuper = me?.username?.toLowerCase() === SUPER_ADMIN;
-    feed.innerHTML = getUpdatesList().map(u => `
-        <div class="upd-card">
-            <div class="upd-head">
-                <span class="upd-title">${u.title}</span>
-                <span class="upd-date">${u.date} ${isSuper ? `<button onclick="deleteUpdate(${u.id})" style="color:var(--danger);margin-left:6px">✖</button>` : ""}</span>
-            </div>
-            <div class="upd-body">${u.text}</div>
-        </div>
-    `).join("");
-}
-
-function publishUpdate() {
-    if (me?.username?.toLowerCase() !== SUPER_ADMIN) return;
-    const title = document.getElementById("upd-title").value.trim(), text = document.getElementById("upd-text").value.trim();
-    if (!title || !text) return;
-    const list = getUpdatesList();
-    list.unshift({ id: Date.now(), title, date: new Date().toLocaleDateString("ru-RU"), text });
-    localStorage.setItem(CACHE_PREFIX + "changelog", JSON.stringify(list));
-    document.getElementById("upd-title").value = ""; document.getElementById("upd-text").value = "";
-    renderUpdates();
-}
-
-function deleteUpdate(id) {
-    if (me?.username?.toLowerCase() !== SUPER_ADMIN) return;
-    localStorage.setItem(CACHE_PREFIX + "changelog", JSON.stringify(getUpdatesList().filter(u => u.id !== id)));
-    renderUpdates();
-}
-
-let selectedPremPlan = "1 месяц — 149 ₽ (~85 ⭐️)";
-
-function selectPremPlan(el, planText) {
-    selectedPremPlan = planText;
-    document.querySelectorAll(".prem-plan-card").forEach(c => c.classList.remove("active"));
-    el.classList.add("active");
-}
-
-async function buyPremiumInTelegram() {
-    const pubId = getPublicId(me);
-    const tgText = encodeURIComponent(`Привет! Хочу оформить iChat Premium (${selectedPremPlan}). Мой ник: @${me.username}, ID: ${pubId}`);
-    try { await api("POST", "/api/premium/notify-buy", { plan: selectedPremPlan }); } catch {}
-    window.open("https://t.me" + tgText, "_blank", "noopener");
-}
-
-async function redeemPromoCode() {
-    const inp = document.getElementById("promo-code-inp"), statusEl = document.getElementById("promo-status");
-    const code = inp?.value.trim();
-    if (!code) return;
-    try {
-        const res = await api("POST", "/api/premium/redeem", { code });
-        if (res.user) { me = res.user; CacheStore.set("me", me); paintMe(); }
-        if (statusEl) { statusEl.style.color = "var(--ok)"; statusEl.textContent = `Успешно! Активирован iChat Premium на ${res.days} дн.`; }
-        setTimeout(() => openPremiumModal(), 1200);
-    } catch (err) {
-        if (statusEl) { statusEl.style.color = "var(--danger)"; statusEl.textContent = err.message; }
-    }
 }
 
 function openPremiumModal() {
-    showModalBox("👑 iChat Premium", "470px");
-    const body = document.getElementById("modal-body");
-    const isPrem = hasPremium();
-    const untilText = me.premium_until
-        ? (new Date(me.premium_until).getFullYear() >= 2090 ? "Активна бессрочно" : `Активна до ${new Date(me.premium_until).toLocaleDateString("ru-RU")}`)
-        : "Не активна";
-
-    body.innerHTML = `
-        <div class="prem-hero-box">
-            <div style="font-size:28px;margin-bottom:4px">👑</div>
-            <div style="font-size:18px;font-weight:800;color:#fde68a">iChat Premium 1.0</div>
-            <div style="font-size:12.5px;color:var(--subtext);margin-top:4px">Статус: <b style="color:${isPrem ? "var(--ok)" : "var(--text)"}">${isPrem ? untilText : "Базовый аккаунт"}</b></div>
-        </div>
-        <div class="prem-plans">
-            <div class="prem-plan-card active" onclick="selectPremPlan(this, '1 месяц — 149 ₽ (~85 ⭐️)')">
-                <div style="font-size:12px;color:var(--subtext)">1 месяц</div>
-                <div style="font-size:16px;font-weight:800;color:#fde68a;margin:3px 0">149 ₽</div>
-                <div style="font-size:11px;color:var(--subtext)">~85 ⭐️</div>
-            </div>
-            <div class="prem-plan-card" onclick="selectPremPlan(this, '3 месяца — 399 ₽ (~225 ⭐️)')">
-                <div style="font-size:12px;color:var(--subtext)">3 месяца</div>
-                <div style="font-size:16px;font-weight:800;color:#fde68a;margin:3px 0">399 ₽</div>
-                <div style="font-size:11px;color:var(--ok)">Выгода 10%</div>
-            </div>
-            <div class="prem-plan-card" onclick="selectPremPlan(this, 'Навсегда — 899 ₽ (~500 ⭐️)')">
-                <div style="font-size:12px;color:var(--subtext)">Навсегда</div>
-                <div style="font-size:16px;font-weight:800;color:#fde68a;margin:3px 0">899 ₽</div>
-                <div style="font-size:11px;color:var(--subtext)">~500 ⭐️</div>
+    showModalBox("👑 iChat Premium", "460px");
+    document.getElementById("modal-body").innerHTML = `
+        <div class="card-block" style="border-color:rgba(251,191,36,0.4)">
+            <div style="font-weight:800;color:#fbbf24;margin-bottom:6px">Преимущества подписки:</div>
+            <div style="font-size:13px;line-height:1.5;color:var(--text)">
+                • Градиентные ники и статус-эмодзи возле имени<br>
+                • Личный стикерпак (до 60 стикеров) и GIF-аватарки<br>
+                • Режим «Невидимка» (скрытие онлайна и «печатает...»)<br>
+                • Эксклюзивные темы, шрифты, обои и VIP-реакции<br>
+                • Сообщения до 8000 символов
             </div>
         </div>
-        <button type="button" class="btn-accent" style="background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1c1202" onclick="buyPremiumInTelegram()">
-            💎 Оплатить в Telegram (@moggerasik)
-        </button>
-        <div class="prem-perks">
-            <div class="prem-perk-item"><span>✨</span><span><b>Градиентный ник, корона и статус-эмодзи</b> в чатах и каналах</span></div>
-            <div class="prem-perk-item"><span>🎭</span><span><b>Личный стикерпак</b> (загрузка стикеров из Telegram, PNG/WEBP/GIF)</span></div>
-            <div class="prem-perk-item"><span>🖼️</span><span><b>GIF-аватарки, золотая рамка</b> и 4 эксклюзивные темы дизайна</span></div>
-            <div class="prem-perk-item"><span>🎙️</span><span><b>Голосовые до 5 минут</b>, сообщения до 8000 знаков и VIP-подарки</span></div>
-            <div class="prem-perk-item"><span>🥷</span><span><b>Режим «Невидимка»</b> (скрытие онлайна и «печатает...») и свои обои/шрифты</span></div>
-        </div>
-        <div class="admin-card" style="margin-top:4px">
-            <div class="card-label">Есть промокод?</div>
+        <div class="card-block">
+            <div class="card-label">Активировать промокод</div>
             <div style="display:flex;gap:8px">
-                <input id="promo-code-inp" type="text" placeholder="Введите промокод" style="text-transform:uppercase">
-                <button type="button" class="btn-ghost" onclick="redeemPromoCode()">Активировать</button>
+                <input id="promo-code-inp" type="text" placeholder="Введите промокод..." style="flex:1;text-transform:uppercase">
+                <button type="button" class="btn-accent small" onclick="redeemPromoCode()">Активировать</button>
             </div>
-            <div id="promo-status" style="font-size:12px;margin-top:4px"></div>
+        </div>
+        <div class="row-btns">
+            <button type="button" class="btn-ghost" onclick="requestPremiumBuy('1 месяц')">Оформить 1 мес.</button>
+            <button type="button" class="btn-ghost" onclick="requestPremiumBuy('Навсегда')">Оформить Навсегда</button>
+            ${hasPremium() ? `<button type="button" class="btn-accent small" onclick="openStickersManagerModal()">Мои стикеры</button>` : ""}
         </div>
     `;
 }
 
-async function setPremColor(color) {
-    try { me = await api("PATCH", "/api/me", { name_color: color }); CacheStore.set("me", me); paintMe(); }
+async function redeemPromoCode() {
+    const code = document.getElementById("promo-code-inp")?.value.trim();
+    if (!code) return;
+    try {
+        const res = await api("POST", "/api/premium/redeem", { code });
+        me = res.user;
+        CacheStore.set("me", me);
+        paintMe();
+        alert(`Промокод активирован! Выдано дней Premium: ${res.days}`);
+        closeModal();
+    } catch (err) { alert(err.message); }
+}
+
+async function requestPremiumBuy(plan) {
+    try {
+        await api("POST", "/api/premium/notify-buy", { plan });
+        alert("Заявка отправлена создателю @ichat! Ожидайте сообщения в ЛС.");
+    } catch (err) { alert(err.message); }
+}
+
+async function setPremColor(col) {
+    try { me = await api("PATCH", "/api/me", { name_color: col }); CacheStore.set("me", me); paintMe(); }
     catch (err) { alert(err.message); }
 }
 
-async function setPremEmoji(emoji) {
-    try { me = await api("PATCH", "/api/me", { status_emoji: emoji }); CacheStore.set("me", me); paintMe(); }
+async function setPremEmoji(em) {
+    try { me = await api("PATCH", "/api/me", { status_emoji: em }); CacheStore.set("me", me); paintMe(); }
     catch (err) { alert(err.message); }
 }
 
@@ -715,2772 +869,166 @@ async function toggleStealthMode() {
     try { me = await api("PATCH", "/api/me", { stealth_mode: !me.stealth_mode }); CacheStore.set("me", me); paintMe(); }
     catch (err) { alert(err.message); }
 }
-/* --- Список чатов, Каналы, Контакты и Закрепы --- */
+/* ==================== WebSocket, Список чатов и Папки (Часть 8/20) ==================== */
+function connectWS() {
+    if (ws) { try { ws.close(); } catch {} }
+    clearInterval(wsPingTimer);
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    const pill = document.getElementById("ws-pill");
+    ws = new WebSocket(`${proto}//${location.host}/ws`);
+
+    ws.onopen = () => {
+        if (pill) pill.classList.add("online");
+        wsPingTimer = setInterval(() => {
+            if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
+        }, 25000);
+    };
+
+    ws.onclose = () => {
+        if (pill) pill.classList.remove("online");
+        clearInterval(wsPingTimer);
+        if (me) setTimeout(connectWS, 3000);
+    };
+
+    ws.onmessage = async (ev) => {
+        let data = null;
+        try { data = JSON.parse(ev.data); } catch { return; }
+        if (!data || data.type === "pong") return;
+
+        if (data.type === "message_new") {
+            const msg = data.message;
+            await loadChats();
+            if (msg.chat_id === activeChatId) {
+                if (!messages.some(m => m.id === msg.id)) {
+                    messages.push(msg);
+                    renderMessages(true);
+                }
+                if (msg.sender?.id !== me.id) markChatRead(activeChatId, msg.id);
+            } else if (msg.sender?.id !== me.id) {
+                showPushNotify(msg);
+            }
+        } else if (data.type === "message_edited") {
+            const msg = data.message;
+            if (msg.chat_id === activeChatId) {
+                const idx = messages.findIndex(m => m.id === msg.id);
+                if (idx !== -1) { messages[idx] = msg; renderMessages(false); }
+            }
+            loadChats();
+        } else if (data.type === "message_deleted") {
+            if (data.chat_id === activeChatId) {
+                messages = messages.filter(m => m.id !== data.id);
+                renderMessages(false);
+            }
+            loadChats();
+        } else if (data.type === "message_react") {
+            if (data.chat_id === activeChatId) {
+                const m = messages.find(x => x.id === data.message_id);
+                if (m) { m._reactions = data.reactions; renderMessages(false); }
+            }
+        } else if (data.type === "read") {
+            if (data.chat_id === activeChatId && data.user_id !== me.id) {
+                peerLastReadId = Math.max(peerLastReadId, data.message_id || 0);
+                renderMessages(false);
+            }
+        } else if (data.type === "typing") {
+            if (data.chat_id === activeChatId && data.user_id !== me.id) {
+                typingMap.set(data.user_id, Date.now() + 3500);
+                updateChatHeaderSub();
+                setTimeout(updateChatHeaderSub, 3600);
+            }
+        } else if (data.type === "chat_new" || data.type === "chat_updated" || data.type === "chat_removed") {
+            await loadChats();
+            if (data.chat_id === activeChatId && data.type === "chat_updated") openChat(activeChatId);
+        } else if (data.type === "stories_updated") {
+            loadStories();
+        } else if (data.type === "poll_updated") {
+            if (activeChatId) renderMessages(false);
+        } else if (data.type === "gift_received") {
+            playBellSound();
+            alert(`🎁 ${data.from_display} подарил(а) вам ${data.gift_emoji} ${data.gift_name}!`);
+        } else if (data.type === "premium_changed" || data.type === "role_changed" || data.type === "verified_changed") {
+            me = await api("GET", "/api/me");
+            CacheStore.set("me", me);
+            paintMe();
+        } else if (data.type === "account_status" && data.status === "banned") {
+            alert("Ваш аккаунт заблокирован администратором.");
+            logout();
+        }
+    };
+}
+
+function sendTypingWs() {
+    if (!activeChatId || me?.stealth_mode || ws?.readyState !== WebSocket.OPEN) return;
+    if (Date.now() - lastTypingSent < 2500) return;
+    lastTypingSent = Date.now();
+    ws.send(JSON.stringify({ type: "typing", chat_id: activeChatId }));
+}
+
 async function loadChats() {
-    chats = await api("GET", "/api/chats");
-    renderChatList();
-    if (activeChatId) {
-        renderHeader();
-        updateChatComposerAccess();
-    }
-    const totalUnread = chats.reduce((s, c) => s + (c.unread || 0), 0);
-    const badge = document.getElementById("dock-badge");
-    badge.style.display = totalUnread > 0 ? "inline-block" : "none";
-    badge.textContent = totalUnread > 99 ? "99+" : totalUnread;
+    try {
+        chats = await api("GET", "/api/chats");
+        renderChatList();
+    } catch {}
 }
 
 function setChatFolder(folder) {
     activeChatFolder = folder;
-    document.querySelectorAll(".folder-pill").forEach(btn => btn.classList.toggle("active", btn.dataset.folder === folder));
+    document.querySelectorAll("#folder-pills .folder-pill").forEach(b => b.classList.toggle("active", b.dataset.folder === folder));
     renderChatList();
 }
 
-function onSearch() { clearTimeout(searchTimer); searchTimer = setTimeout(renderChatList, 250); }
-
-async function renderChatList() {
-    const list = document.getElementById("chat-list");
-    const q = document.getElementById("search-input").value.trim();
-    list.innerHTML = "";
-    const needle = q.replace(/^@/, "").toLowerCase();
-
-    let filtered = q ? chats.filter(c => c.title.toLowerCase().includes(needle) || (c.chat_username || "").includes(needle) || c.peer?.username.includes(needle)) : chats;
-    if (activeChatFolder === "channel") filtered = filtered.filter(c => c.is_channel || c.type === "global");
-    else if (activeChatFolder === "dm") filtered = filtered.filter(c => c.type === "dm");
-    else if (activeChatFolder === "group") filtered = filtered.filter(c => c.type === "group" && !c.is_channel);
-    else if (activeChatFolder === "unread") filtered = filtered.filter(c => (c.unread || 0) > 0);
-
-    filtered.forEach(c => {
-        const item = document.createElement("div");
-        item.className = "chat-item" + (c.id === activeChatId ? " active" : "");
-        item.onclick = () => openChat(c.id);
-
-        const isChan = c.is_channel || c.type === "global";
-        const last = c.last_message;
-        let preview = c.type === "dm" ? "Напишите первым" : (isChan ? `${c.member_count || 0} подписчиков` : `${c.member_count || 0} участников`);
-        if (last) {
-            if (last.deleted) preview = "Пост удалён";
-            else if ((last.text || "").startsWith("[sticker]")) preview = "🎭 Стикер";
-            else if ((last.text || "").startsWith("[voice]")) preview = "🎙️ Голосовое сообщение";
-            else if ((last.text || "").startsWith("[round]")) preview = "📹 Видеокружочек";
-            else preview = last.text || (last.has_image ? "📷 Фото" : "");
-        }
-
-        const avaUrl = c.type === "dm" && c.peer ? c.peer.avatar_url : c.avatar_url;
-        const letter = (c.title && c.title[0]) ? c.title[0].toUpperCase() : "#";
-        const peerObj = c.type === "dm" && c.peer ? c.peer : { verified: c.type === "global" || c.verified };
-        const isPeerPrem = Boolean(peerObj?.is_premium) || (peerObj?.username || "").toLowerCase() === SUPER_ADMIN;
-        const iconPrefix = c.type === "global" ? "📌 " : (isChan ? "📢 " : "");
-
-        item.innerHTML = `
-            <div class="ava ${isPeerPrem ? "prem-ring" : ""}">${avaUrl ? `<img src="${avaUrl}">` : letter}</div>
-            <div class="chat-meta">
-                <div class="chat-top">
-                    <span class="chat-name"><span class="${getGradClass(peerObj)}"></span>${renderBadgesHtml(peerObj)}</span>
-                    ${c.unread > 0 ? `<span class="unread-pill">${c.unread}</span>` : ""}
-                </div>
-                <div class="chat-prev"></div>
-            </div>
-        `;
-        item.querySelector(".chat-name span").textContent = iconPrefix + c.title;
-        item.querySelector(".chat-prev").textContent = preview;
-        const img = item.querySelector(".ava img");
-        if (img) img.onerror = () => { img.parentElement.textContent = letter; };
-        list.appendChild(item);
-    });
-
-    if (needle.length >= 2) {
-        try {
-            const [users, channels] = await Promise.all([
-                api("GET", "/api/users/search?q=" + encodeURIComponent(needle)).catch(() => []),
-                api("GET", "/api/channels/search?q=" + encodeURIComponent(needle)).catch(() => [])
-            ]);
-            const knownChatIds = new Set(chats.map(c => c.id));
-            channels.filter(ch => !knownChatIds.has(ch.id)).forEach(ch => list.appendChild(buildChannelRow(ch)));
-            const knownUserIds = new Set(chats.filter(c => c.type === "dm" && c.peer).map(c => c.peer.id));
-            users.filter(u => !knownUserIds.has(u.id)).forEach(u => list.appendChild(buildUserRow(u)));
-        } catch {}
-    }
-}
-
-function buildChannelRow(ch) {
-    const item = document.createElement("div");
-    item.className = "chat-item";
-    item.onclick = async () => {
-        const joined = await api("POST", `/api/chats/${ch.id}/join`);
-        document.getElementById("search-input").value = "";
-        switchDock("chats");
-        await loadChats();
-        openChat(joined.id);
-    };
-    const letter = (ch.title && ch.title[0]) ? ch.title[0].toUpperCase() : "C";
-    item.innerHTML = `
-        <div class="ava">${ch.avatar_url ? `<img src="${ch.avatar_url}">` : letter}</div>
-        <div class="chat-meta">
-            <div class="chat-name">${ch.is_channel ? "📢 " : "👥 "}${ch.title}</div>
-            <div class="chat-prev">@${ch.username} • ${ch.member_count} уч. (нажмите, чтобы вступить)</div>
-        </div>
-    `;
-    return item;
-}
-
-function buildUserRow(u) {
-    const item = document.createElement("div");
-    item.className = "chat-item";
-    item.onclick = async () => {
-        const chat = await api("POST", "/api/chats/dm", { username: u.username });
-        document.getElementById("search-input").value = "";
-        switchDock("chats");
-        await loadChats();
-        openChat(chat.id);
-    };
-    const letter = (u.display_name && u.display_name[0]) ? u.display_name[0].toUpperCase() : "U";
-    const isPrem = Boolean(u.is_premium) || (u.username || "").toLowerCase() === SUPER_ADMIN;
-    item.innerHTML = `
-        <div class="ava ${isPrem ? "prem-ring" : ""}">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
-        <div class="chat-meta">
-            <div class="chat-name"><span class="${getGradClass(u)}"></span>${renderBadgesHtml(u)}</div>
-            <div class="chat-prev">@${u.username}</div>
-        </div>
-    `;
-    item.querySelector(".chat-name span").textContent = u.display_name;
-    return item;
-}
-
-function searchPeopleTab() {
-    clearTimeout(peopleTimer);
-    peopleTimer = setTimeout(async () => {
-        const q = document.getElementById("people-search").value.trim().replace(/^@/, "");
-        const box = document.getElementById("people-list");
-        if (!q) { box.innerHTML = `<div class="empty-hint">Введите @юзернейм сверху, чтобы найти друзей или каналы</div>`; return; }
-        try {
-            const [users, channels] = await Promise.all([
-                api("GET", "/api/users/search?q=" + encodeURIComponent(q)).catch(() => []),
-                api("GET", "/api/channels/search?q=" + encodeURIComponent(q)).catch(() => [])
-            ]);
-            box.innerHTML = "";
-            if (!users.length && !channels.length) { box.innerHTML = `<div class="empty-hint">Ничего не найдено</div>`; return; }
-            channels.forEach(ch => box.appendChild(buildChannelRow(ch)));
-            users.forEach(u => box.appendChild(buildUserRow(u)));
-        } catch {}
-    }, 250);
-}
-/* --- Открытие диалога, Закреплённые посты, Лента сообщений и Кружочки --- */
-function canPostInChat(chat) {
-    if (!chat) return false;
-    const isChan = Boolean(chat.is_channel) || chat.type === "global";
-    if (!isChan) return true;
-    if (chat.type === "global") return me.username?.toLowerCase() === SUPER_ADMIN || me.role === "admin";
-    return chat.member_role === "owner" || chat.member_role === "admin";
-}
-
-function canManageChat(chat) {
-    if (!chat) return false;
-    if (chat.type === "dm") return true;
-    if (chat.type === "global") return me.username?.toLowerCase() === SUPER_ADMIN || me.role === "admin";
-    return chat.member_role === "owner" || chat.member_role === "admin";
-}
-
-function updateChatComposerAccess() {
-    const chat = chats.find(c => c.id === activeChatId);
-    if (!chat) return;
-    const isFrozen = me.status === "frozen" && me.username?.toLowerCase() !== SUPER_ADMIN;
-    const allowedToPost = canPostInChat(chat);
-
-    const roBar = document.getElementById("channel-readonly-bar");
-    const comp = document.getElementById("composer");
-    if (isFrozen) {
-        if (roBar) roBar.style.display = "none";
-        if (comp) comp.style.display = "none";
-    } else if (!allowedToPost) {
-        if (roBar) roBar.style.display = "block";
-        if (comp) comp.style.display = "none";
-    } else {
-        if (roBar) roBar.style.display = "none";
-        if (comp) comp.style.display = "block";
-    }
-
-    const pinBar = document.getElementById("pinned-bar");
-    const pinText = document.getElementById("pinned-bar-text");
-    const unpinBtn = document.getElementById("unpin-btn");
-    if (pinBar && chat.pinned_message) {
-        pinBar.style.display = "flex";
-        pinBar.dataset.msgId = chat.pinned_message.id;
-        if (pinText) {
-            let cleanPin = chat.pinned_message.text || "";
-            if (cleanPin.startsWith("[sticker]")) cleanPin = "🎭 Стикер";
-            else if (cleanPin.startsWith("[voice]")) cleanPin = "🎙️ Голосовое сообщение";
-            else if (cleanPin.startsWith("[round]")) cleanPin = "📹 Видеокружочек";
-            pinText.textContent = cleanPin;
-        }
-        if (unpinBtn) unpinBtn.style.display = canManageChat(chat) ? "inline-block" : "none";
-    } else if (pinBar) {
-        pinBar.style.display = "none";
-    }
-}
-
-async function pinMessageInChat(messageId) {
-    if (!activeChatId) return;
-    try {
-        await api("POST", `/api/chats/${activeChatId}/pin`, { message_id: messageId });
-        await loadChats();
-    } catch (err) { alert(err.message); }
-}
-
-async function unpinCurrentChat() {
-    if (!activeChatId) return;
-    try {
-        await api("POST", `/api/chats/${activeChatId}/pin`, { message_id: null });
-        await loadChats();
-    } catch (err) { alert(err.message); }
-}
-
-function scrollToPinnedMsg() {
-    const pinBar = document.getElementById("pinned-bar");
-    const targetId = Number(pinBar?.dataset.msgId);
-    if (!targetId) return;
-    const el = document.querySelector(`.msg-row[data-mid="${targetId}"]`);
-    if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-        el.style.transition = "background 0.4s";
-        el.style.background = "rgba(56, 189, 248, 0.16)";
-        setTimeout(() => { el.style.background = ""; }, 1200);
-    }
-}
-
-async function openChat(chatId) {
-    activeChatId = chatId;
-    replyTo = null; editMsg = null; clearAttach(); cancelCtx();
-    document.querySelector(".tg-shell").classList.add("in-chat");
-    document.getElementById("empty-pane").style.display = "none";
-    document.getElementById("conv-pane").style.display = "flex";
-    renderChatList();
-    renderHeader();
-    updateChatComposerAccess();
-
-    const chat = chats.find(c => c.id === chatId);
-    peerLastReadId = chat?.peer?.last_read_message_id || chat?.peer_last_read_id || 0;
-
-    messages = CacheStore.get("msgs_" + chatId, []);
-    hasMore = false;
-    renderMessages(true);
-
-    try {
-        const data = await api("GET", `/api/chats/${chatId}/messages?limit=50`);
-        if (activeChatId !== chatId) return;
-        messages = data.messages || [];
-        hasMore = Boolean(data.has_more);
-        if (data.peer_last_read_id) peerLastReadId = data.peer_last_read_id;
-        CacheStore.saveChatMsgs(chatId, messages);
-        renderMessages(true);
-        if (messages.length) markRead(messages[messages.length - 1].id);
-    } catch {}
-}
-
-function closeChat() {
-    activeChatId = null;
-    document.querySelector(".tg-shell").classList.remove("in-chat");
-    document.getElementById("conv-pane").style.display = "none";
-    document.getElementById("empty-pane").style.display = "flex";
-    renderChatList();
-}
-
-function renderHeader() {
-    const chat = chats.find(c => c.id === activeChatId);
-    if (!chat) return;
-    const isChan = Boolean(chat.is_channel) || chat.type === "global";
-    const peerObj = chat.type === "dm" && chat.peer ? chat.peer : { verified: chat.type === "global" || chat.verified };
-    const titleEl = document.getElementById("chat-title");
-    titleEl.innerHTML = `<span class="${getGradClass(peerObj)}"></span>${renderBadgesHtml(peerObj)}`;
-    titleEl.querySelector("span").textContent = (isChan ? "📢 " : "") + chat.title;
-
-    const avaUrl = chat.type === "dm" && chat.peer ? chat.peer.avatar_url : chat.avatar_url;
-    const avaEl = document.getElementById("chat-ava");
-    setAva(avaEl, avaUrl, chat.title);
-    const isPeerPrem = Boolean(peerObj?.is_premium) || (peerObj?.username || "").toLowerCase() === SUPER_ADMIN;
-    avaEl.classList.toggle("prem-ring", isPeerPrem);
-
-    const typers = Array.from(typingMap.get(chat.id)?.values() || []);
-    const sub = document.getElementById("chat-sub");
-    if (typers.length && !isChan) {
-        sub.textContent = typers.join(", ") + " печатает...";
-        sub.style.color = "var(--accent)";
-    } else if (chat.type === "dm" && chat.peer) {
-        const isOnline = !chat.peer.stealth && (onlineSet.has(chat.peer.id) || chat.peer.online);
-        sub.textContent = formatLastSeen(chat.peer.last_seen_at, isOnline, chat.peer.stealth);
-        sub.style.color = isOnline ? "var(--ok)" : "var(--subtext)";
-    } else if (isChan) {
-        sub.textContent = `${chat.member_count || 0} подписчиков`;
-        sub.style.color = "var(--subtext)";
-    } else {
-        sub.textContent = `${chat.member_count || 0} участников • ${chat.online_count || 0} в сети`;
-        sub.style.color = "var(--subtext)";
-    }
-}
-
-async function loadOlder() {
-    if (!activeChatId || !messages.length) return;
-    const firstId = messages[0].id, sc = document.getElementById("msg-scroll"), prevH = sc.scrollHeight;
-    const data = await api("GET", `/api/chats/${activeChatId}/messages?before=${firstId}&limit=50`);
-    messages = [...(data.messages || []), ...messages];
-    hasMore = Boolean(data.has_more);
-    CacheStore.saveChatMsgs(activeChatId, data.messages || []);
-    renderMessages(false);
-    sc.scrollTop = sc.scrollHeight - prevH;
-}
-
-function buildVoicePlayerHtml(url) {
-    const bars = Array.from({ length: 24 }, (_, i) => 25 + ((i * 37) % 70));
-    const barsHtml = bars.map((h, i) => `<span class="vp-bar" data-idx="${i}" style="height:${h}%"></span>`).join("");
-    return `
-        <div class="voice-player" data-src="${url}">
-            <button type="button" class="vp-play-btn" onclick="toggleVoicePlay(this)">▶</button>
-            <div class="vp-track">
-                <div class="vp-bars" onclick="seekVoiceBar(event, this)">${barsHtml}</div>
-                <div class="vp-meta">
-                    <span class="vp-time">0:00</span>
-                    <span class="vp-label">Голосовое</span>
-                </div>
-            </div>
-        </div>
-    `;
-}
-
-function toggleRoundVideo(wrap) {
-    const vid = wrap.querySelector("video");
-    if (!vid) return;
-    if (vid.paused) {
-        vid.muted = false;
-        vid.play().catch(() => {});
-    } else {
-        vid.pause();
-    }
-}
-
-function renderMessages(scrollBottom = false) {
-    const list = document.getElementById("msg-list"), sc = document.getElementById("msg-scroll");
-    const wasBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 100;
-    document.getElementById("load-more-btn").style.display = hasMore ? "block" : "none";
-    list.innerHTML = "";
-
-    const chat = chats.find(c => c.id === activeChatId);
-    const isChan = Boolean(chat?.is_channel) || chat?.type === "global";
-    const isGroup = chat && chat.type !== "dm" && !isChan;
-    const availReacts = hasPremium() ? [...BASE_REACTIONS, ...PREM_REACTIONS] : BASE_REACTIONS;
-    const managerAllowed = canManageChat(chat);
-
-    messages.forEach(m => {
-        const isOut = !isChan && m.sender.id === me.id;
-        const row = document.createElement("div");
-        row.className = "msg-row " + (isOut ? "out" : "in");
-        row.dataset.mid = m.id;
-
-        const bubble = document.createElement("div");
-        bubble.className = "bubble" + (m.deleted ? " deleted" : "");
-
-        if (isChan && !m.deleted) {
-            const auth = document.createElement("div");
-            auth.className = "b-author";
-            auth.innerHTML = `<span class="${getGradClass(chat)}"></span>${renderBadgesHtml({ verified: chat.type === "global" || chat.verified })}`;
-            auth.querySelector("span").textContent = chat.title;
-            bubble.appendChild(auth);
-        } else if (!isOut && isGroup && !m.deleted) {
-            const auth = document.createElement("div");
-            auth.className = "b-author";
-            auth.innerHTML = `<span class="${getGradClass(m.sender)}"></span>${renderBadgesHtml(m.sender)}`;
-            auth.querySelector("span").textContent = m.sender.display_name;
-            bubble.appendChild(auth);
-        }
-
-        if (m.reply_to && !m.deleted) {
-            const rep = document.createElement("div");
-            rep.className = "b-reply";
-            rep.innerHTML = `<b>${m.reply_to.sender_display}</b><div>${m.reply_to.deleted ? "Удалено" : (m.reply_to.text || "📷 Фото")}</div>`;
-            bubble.appendChild(rep);
-        }
-
-        if (m.deleted) {
-            bubble.appendChild(document.createTextNode("Сообщение удалено"));
-        } else {
-            if (m.image_url) {
-                const img = document.createElement("img");
-                img.className = "b-img"; img.src = m.image_url;
-                img.onclick = () => openLightbox(m.image_url);
-                bubble.appendChild(img);
-            }
-            if (m.text) {
-                const txt = document.createElement("div");
-                if (m.text.startsWith("[sticker]")) {
-                    const url = m.text.slice(9).trim();
-                    bubble.classList.add("is-sticker");
-                    txt.innerHTML = `<img class="msg-sticker-img" src="${url}" onclick="openLightbox('${url}')">`;
-                } else if (m.text.startsWith("[voice]")) {
-                    txt.innerHTML = buildVoicePlayerHtml(m.text.slice(7).trim());
-                } else if (m.text.startsWith("[round]")) {
-                    const url = m.text.slice(7).trim();
-                    bubble.classList.add("is-round");
-                    txt.innerHTML = `
-                        <div class="round-video-wrap" onclick="toggleRoundVideo(this)">
-                            <video src="${url}" playsinline loop muted autoplay></video>
-                            <span class="round-badge">📹 Нажми для звука</span>
-                        </div>
-                    `;
-                } else {
-                    txt.textContent = m.text;
-                }
-                bubble.appendChild(txt);
-            }
-        }
-
-        const meta = document.createElement("div");
-        meta.className = "b-meta";
-        const timeStr = new Date(m.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-        let checks = "";
-        if (isOut && !m.deleted) checks = m._pending ? " 🕒" : (peerLastReadId >= m.id ? ` <span class="read-tick">✓✓</span>` : " ✓");
-        meta.innerHTML = `${m.edited_at && !m.deleted ? "ред. " : ""}${timeStr}${checks}`;
-        bubble.appendChild(meta);
-
-        if (m._reactions && Object.keys(m._reactions).length && !m.deleted) {
-            const rRow = document.createElement("div");
-            rRow.className = "react-row";
-            for (const [em, cnt] of Object.entries(m._reactions)) {
-                const pill = document.createElement("span");
-                pill.className = "react-pill" + (m._my_reaction === em ? " active" : "");
-                pill.textContent = `${em} ${cnt}`;
-                pill.onclick = () => sendReaction(m.id, em);
-                rRow.appendChild(pill);
-            }
-            bubble.appendChild(rRow);
-        }
-
-        row.appendChild(bubble);
-
-        if (!m.deleted && !m._pending) {
-            const acts = document.createElement("div");
-            acts.className = "msg-actions";
-            availReacts.forEach(em => {
-                const rb = document.createElement("button"); rb.textContent = em;
-                rb.onclick = () => sendReaction(m.id, em);
-                acts.appendChild(rb);
-            });
-            if (!isChan) {
-                const repBtn = document.createElement("button"); repBtn.textContent = "Ответить"; repBtn.onclick = () => startReply(m);
-                acts.appendChild(repBtn);
-            }
-            if (managerAllowed) {
-                const pinBtn = document.createElement("button"); pinBtn.textContent = "📌 Закрепить"; pinBtn.onclick = () => pinMessageInChat(m.id);
-                acts.appendChild(pinBtn);
-            }
-            if (m.sender.id === me.id && m.text && !m.text.startsWith("[")) {
-                const edBtn = document.createElement("button"); edBtn.textContent = "Изм."; edBtn.onclick = () => startEdit(m);
-                acts.appendChild(edBtn);
-            }
-            if (m.sender.id === me.id || me.role === "admin" || managerAllowed) {
-                const delBtn = document.createElement("button"); delBtn.textContent = "Удалить"; delBtn.onclick = () => deleteMsg(m.id);
-                acts.appendChild(delBtn);
-            }
-            row.appendChild(acts);
-        }
-        list.appendChild(row);
-    });
-
-    if (scrollBottom || wasBottom) sc.scrollTop = sc.scrollHeight;
-}
-async function sendReaction(msgId, emoji) {
-    const m = messages.find(x => x.id === msgId);
-    if (!m) return;
-    m._reactions = m._reactions || {};
-    const prev = m._my_reaction;
-    if (prev === emoji) {
-        m._reactions[emoji] = Math.max(0, (m._reactions[emoji] || 1) - 1);
-        if (m._reactions[emoji] === 0) delete m._reactions[emoji];
-        m._my_reaction = null;
-    } else {
-        if (prev && m._reactions[prev]) {
-            m._reactions[prev] = Math.max(0, m._reactions[prev] - 1);
-            if (m._reactions[prev] === 0) delete m._reactions[prev];
-        }
-        m._reactions[emoji] = (m._reactions[emoji] || 0) + 1;
-        m._my_reaction = emoji;
-    }
-    renderMessages(false);
-    try {
-        const res = await api("POST", `/api/messages/${msgId}/react`, { emoji });
-        if (res?.reactions) { m._reactions = res.reactions; m._my_reaction = res.my_reaction || null; renderMessages(false); }
-    } catch (err) { alert(err.message); }
-}
-
-function initEmojiPicker() {
-    const pop = document.getElementById("emoji-pop");
-    if (!pop) return;
-    pop.innerHTML = QUICK_EMOJIS.map(em => `<button type="button" class="emoji-btn" onclick="insertEmoji('${em}')">${em}</button>`).join("");
-}
-
-function toggleEmojiPicker() {
-    const pop = document.getElementById("emoji-pop"), stPop = document.getElementById("sticker-pop");
-    if (stPop) stPop.style.display = "none";
-    if (pop) pop.style.display = pop.style.display === "none" ? "grid" : "none";
-}
-
-function insertEmoji(em) {
-    const inp = document.getElementById("msg-inp");
-    inp.value += em; inp.focus();
-}
-
-async function toggleStickerPicker() {
-    const pop = document.getElementById("sticker-pop"), emoPop = document.getElementById("emoji-pop");
-    if (emoPop) emoPop.style.display = "none";
-    if (!pop) return;
-    if (pop.style.display === "block") { pop.style.display = "none"; return; }
-
-    pop.style.display = "block";
-    if (!hasPremium()) {
-        pop.innerHTML = `
-            <div style="text-align:center;padding:12px">
-                <div style="font-size:13.5px;font-weight:700;color:#fde68a;margin-bottom:6px">👑 Личный стикерпак доступен в iChat Premium</div>
-                <div style="font-size:12px;color:var(--subtext);margin-bottom:10px">Загружайте стикеры из Telegram (.webp, .png, .gif) и отправляйте их без рамки!</div>
-                <button type="button" class="btn-accent small" onclick="document.getElementById('sticker-pop').style.display='none';openPremiumModal()">Открыть iChat Premium</button>
-            </div>
-        `;
-        return;
-    }
-    pop.innerHTML = `<div class="empty-hint" style="padding:10px">Загрузка стикеров...</div>`;
-    try { myStickers = await api("GET", "/api/stickers"); renderStickerGrid(); }
-    catch { pop.innerHTML = `<div class="empty-hint">Не удалось загрузить стикеры</div>`; }
-}
-
-function renderStickerGrid() {
-    const pop = document.getElementById("sticker-pop");
-    if (!pop) return;
-    const itemsHtml = myStickers.map(s => `<div class="sticker-thumb" onclick="sendStickerMsg('${s.image_url}')"><img src="${s.image_url}" alt=""></div>`).join("");
-    pop.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center">
-            <span style="font-size:12px;font-weight:700;color:var(--accent)">Мои стикеры (${myStickers.length})</span>
-            <label class="btn-ghost" style="cursor:pointer;font-size:11.5px;padding:4px 10px">
-                + Добавить стикер
-                <input type="file" accept="image/*" style="display:none" onchange="uploadNewSticker(event)">
-            </label>
-        </div>
-        <div class="sticker-grid">
-            ${itemsHtml || `<div style="grid-column:1/-1;font-size:12px;color:var(--subtext);text-align:center;padding:12px">Нажмите «+ Добавить стикер», чтобы загрузить картинку или стикер из Telegram</div>`}
-        </div>
-    `;
-}
-
-async function uploadNewSticker(e) {
-    const file = e.target.files?.[0]; e.target.value = "";
-    if (!file) return;
-    try {
-        const fd = new FormData(); fd.append("file", file);
-        const st = await api("POST", "/api/stickers", fd, true);
-        myStickers.unshift(st); renderStickerGrid();
-    } catch (err) { alert(err.message); }
-}
-
-async function sendStickerMsg(url) {
-    if (!activeChatId) return;
-    document.getElementById("sticker-pop").style.display = "none";
-    try {
-        const realMsg = await api("POST", `/api/chats/${activeChatId}/messages`, { text: "[sticker]" + url, image_url: "", reply_to_id: null });
-        messages.push(realMsg); CacheStore.saveChatMsgs(activeChatId, [realMsg]);
-        renderMessages(true); loadChats();
-    } catch (err) { alert(err.message); }
-}
-/* --- Отправка сообщений, Запись голосовых и Видеокружочков --- */
-function startReply(m) {
-    editMsg = null; replyTo = m;
-    document.getElementById("ctx-bar").style.display = "flex";
-    document.getElementById("ctx-text").textContent = "Ответ для " + m.sender.display_name + ": " + (m.text || "📷 Фото");
-    document.getElementById("msg-inp").focus();
-}
-
-function startEdit(m) {
-    replyTo = null; editMsg = m;
-    document.getElementById("ctx-bar").style.display = "flex";
-    document.getElementById("ctx-text").textContent = "Редактирование: " + m.text;
-    const inp = document.getElementById("msg-inp"); inp.value = m.text; inp.focus();
-}
-
-function cancelCtx() { replyTo = null; editMsg = null; document.getElementById("ctx-bar").style.display = "none"; }
-
-function onFileSelect(e) {
-    const f = e.target.files?.[0]; if (!f) return;
-    attachFile = f;
-    document.getElementById("attach-bar").style.display = "flex";
-    document.getElementById("attach-name").textContent = "📎 " + f.name;
-}
-
-function handlePasteImage(e) {
-    if (!activeChatId) return;
-    const items = e.clipboardData?.items || [];
-    for (const it of items) {
-        if (it.type.startsWith("image/")) {
-            attachFile = it.getAsFile();
-            document.getElementById("attach-bar").style.display = "flex";
-            document.getElementById("attach-name").textContent = "📎 Скриншот из буфера";
-            break;
-        }
-    }
-}
-
-function clearAttach() {
-    attachFile = null;
-    const inp = document.getElementById("file-inp"); if (inp) inp.value = "";
-    document.getElementById("attach-bar").style.display = "none";
-}
-
-async function sendMessage(e) {
-    e.preventDefault();
-    if (!activeChatId) return;
-    document.getElementById("emoji-pop").style.display = "none";
-    document.getElementById("sticker-pop").style.display = "none";
-
-    const inp = document.getElementById("msg-inp");
-    const text = inp.value.trim();
-    if (!text && !attachFile) return;
-
-    if (editMsg) {
-        if (!text) return;
-        const targetId = editMsg.id; cancelCtx(); inp.value = "";
-        try {
-            const updated = await api("PATCH", `/api/messages/${targetId}`, { text });
-            const idx = messages.findIndex(x => x.id === updated.id);
-            if (idx !== -1) messages[idx] = updated;
-            CacheStore.saveChatMsgs(activeChatId, [updated]); renderMessages(false);
-        } catch (err) { alert(err.message); }
-        return;
-    }
-
-    const fileToUpload = attachFile, replyObj = replyTo, chatId = activeChatId;
-    inp.value = ""; clearAttach(); cancelCtx();
-
-    const tempId = "tmp_" + Date.now();
-    const optimistic = {
-        id: tempId, chat_id: chatId,
-        sender: { id: me.id, username: me.username, display_name: me.display_name, avatar_url: me.avatar_url, verified: isUserVerified(me), is_premium: hasPremium(), name_color: me.name_color, status_emoji: me.status_emoji },
-        text, image_url: fileToUpload ? URL.createObjectURL(fileToUpload) : "",
-        reply_to: replyObj ? { id: replyObj.id, text: replyObj.text, sender_display: replyObj.sender.display_name, deleted: false } : null,
-        created_at: new Date().toISOString(), edited_at: null, deleted: false, _pending: true
-    };
-    messages.push(optimistic); renderMessages(true);
-
-    try {
-        let image_url = "";
-        if (fileToUpload) {
-            const fd = new FormData(); fd.append("file", fileToUpload);
-            const up = await api("POST", "/api/upload/image", fd, true);
-            image_url = up.url;
-        }
-        const realMsg = await api("POST", `/api/chats/${chatId}/messages`, { text, image_url, reply_to_id: replyObj ? replyObj.id : null });
-        const idx = messages.findIndex(x => x.id === tempId);
-        if (idx !== -1) messages[idx] = realMsg;
-        CacheStore.saveChatMsgs(chatId, [realMsg]); renderMessages(true); loadChats();
-    } catch (err) {
-        messages = messages.filter(x => x.id !== tempId); renderMessages(false); alert(err.message);
-    }
-}
-
-async function deleteMsg(id) {
-    if (!confirm("Удалить сообщение?")) return;
-    try { await api("DELETE", `/api/messages/${id}`); } catch (err) { alert(err.message); }
-}
-
-async function markRead(messageId) {
-    if (!activeChatId) return;
-    try { await api("POST", `/api/chats/${activeChatId}/read`, { message_id: messageId }); loadChats(); } catch {}
-}
-
-function sendTypingEvent() {
-    if (hasPremium() && me?.stealth_mode) return;
-    if (!activeChatId || !ws || ws.readyState !== 1) return;
-    const now = Date.now();
-    if (now - lastTypingSent < 2500) return;
-    lastTypingSent = now;
-    ws.send(JSON.stringify({ type: "typing", chat_id: activeChatId }));
-}
-/* --- Голосовые сообщения (Запись и Плеер) --- */
-let mediaRec = null, voiceChunks = [], voiceTimerInt = null, voiceSeconds = 0, voiceCancelled = false;
-
-function formatVoiceSec(sec) {
-    const s = Math.max(0, Math.floor(sec || 0));
-    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
-
-async function toggleVoiceRecord() {
-    if (!activeChatId) return;
-    if (mediaRec && mediaRec.state === "recording") { voiceCancelled = false; mediaRec.stop(); return; }
-    try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        voiceChunks = []; voiceSeconds = 0; voiceCancelled = false;
-        const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : "");
-        mediaRec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
-
-        mediaRec.ondataavailable = e => { if (e.data && e.data.size > 0) voiceChunks.push(e.data); };
-        mediaRec.onstop = async () => {
-            clearInterval(voiceTimerInt);
-            stream.getTracks().forEach(t => t.stop());
-            document.getElementById("voice-rec-bar").style.display = "none";
-            document.getElementById("composer-row").style.display = "flex";
-            if (voiceCancelled || !voiceChunks.length) return;
-            const blob = new Blob(voiceChunks, { type: mediaRec.mimeType || "audio/webm" });
-            const ext = (mediaRec.mimeType || "").includes("mp4") ? "m4a" : "webm";
-            const file = new File([blob], `voice_${Date.now()}.${ext}`, { type: blob.type });
-            try {
-                const fd = new FormData(); fd.append("file", file);
-                const up = await api("POST", "/api/upload/voice", fd, true);
-                const realMsg = await api("POST", `/api/chats/${activeChatId}/messages`, { text: "[voice]" + up.url, image_url: "", reply_to_id: replyTo ? replyTo.id : null });
-                cancelCtx(); messages.push(realMsg); CacheStore.saveChatMsgs(activeChatId, [realMsg]); renderMessages(true); loadChats();
-            } catch (err) { alert("Ошибка отправки ГС: " + err.message); }
-        };
-
-        mediaRec.start();
-        document.getElementById("composer-row").style.display = "none";
-        document.getElementById("voice-rec-bar").style.display = "flex";
-        const maxSec = hasPremium() ? 300 : 60;
-        const timerEl = document.getElementById("voice-rec-timer");
-        timerEl.textContent = "0:00";
-        voiceTimerInt = setInterval(() => {
-            voiceSeconds++;
-            timerEl.textContent = formatVoiceSec(voiceSeconds);
-            if (voiceSeconds >= maxSec && mediaRec?.state === "recording") mediaRec.stop();
-        }, 1000);
-    } catch { alert("Не удалось получить доступ к микрофону"); }
-}
-
-function cancelVoiceRecord() {
-    voiceCancelled = true;
-    if (mediaRec && mediaRec.state === "recording") mediaRec.stop();
-}
-
-let activeAudio = null, activePlayBtn = null;
-
-function toggleVoicePlay(btn) {
-    const player = btn.closest(".voice-player"), src = player?.dataset.src;
-    if (!src) return;
-    if (activeAudio && activePlayBtn === btn) {
-        if (activeAudio.paused) { activeAudio.play(); btn.textContent = "⏸"; }
-        else { activeAudio.pause(); btn.textContent = "▶"; }
-        return;
-    }
-    if (activeAudio) { activeAudio.pause(); if (activePlayBtn) activePlayBtn.textContent = "▶"; }
-    const audio = new Audio(src);
-    activeAudio = audio; activePlayBtn = btn; btn.textContent = "⏸";
-    const timeEl = player.querySelector(".vp-time"), bars = player.querySelectorAll(".vp-bar");
-    audio.ontimeupdate = () => {
-        if (!audio.duration || isNaN(audio.duration)) return;
-        const activeCount = Math.floor((audio.currentTime / audio.duration) * bars.length);
-        bars.forEach((b, i) => b.classList.toggle("played", i <= activeCount));
-        timeEl.textContent = `${formatVoiceSec(audio.currentTime)} / ${formatVoiceSec(audio.duration)}`;
-    };
-    audio.onended = () => { btn.textContent = "▶"; bars.forEach(b => b.classList.remove("played")); timeEl.textContent = formatVoiceSec(audio.duration); activeAudio = null; activePlayBtn = null; };
-    audio.play().catch(() => { btn.textContent = "▶"; });
-}
-
-function seekVoiceBar(e, barsEl) {
-    const player = barsEl.closest(".voice-player"), btn = player?.querySelector(".vp-play-btn");
-    if (!activeAudio || activePlayBtn !== btn || !activeAudio.duration) return;
-    const rect = barsEl.getBoundingClientRect();
-    activeAudio.currentTime = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * activeAudio.duration;
-}
-
-/* --- Видеокружочки (Запись с камеры) --- */
-let roundRec = null, roundChunks = [], roundStream = null, roundTimerInt = null, roundSec = 0, roundCancelled = false;
-
-async function startRoundRecord() {
-    if (!activeChatId) return;
-    try {
-        roundStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 360, height: 360 }, audio: true });
-        const overlay = document.getElementById("round-rec-overlay");
-        const vid = document.getElementById("round-preview-vid");
-        vid.srcObject = roundStream;
-        overlay.style.display = "flex";
-        roundChunks = []; roundSec = 0; roundCancelled = false;
-        const timerEl = document.getElementById("round-rec-timer");
-        timerEl.textContent = "0:00";
-
-        const mime = MediaRecorder.isTypeSupported("video/webm") ? "video/webm" : (MediaRecorder.isTypeSupported("video/mp4") ? "video/mp4" : "");
-        roundRec = mime ? new MediaRecorder(roundStream, { mimeType: mime }) : new MediaRecorder(roundStream);
-        roundRec.ondataavailable = e => { if (e.data && e.data.size > 0) roundChunks.push(e.data); };
-        roundRec.onstop = async () => {
-            clearInterval(roundTimerInt);
-            overlay.style.display = "none";
-            if (roundStream) { roundStream.getTracks().forEach(t => t.stop()); roundStream = null; }
-            if (roundCancelled || !roundChunks.length) return;
-            const blob = new Blob(roundChunks, { type: roundRec.mimeType || "video/webm" });
-            const ext = (roundRec.mimeType || "").includes("mp4") ? "mp4" : "webm";
-            const file = new File([blob], `round_${Date.now()}.${ext}`, { type: blob.type });
-            try {
-                const fd = new FormData(); fd.append("file", file);
-                const up = await api("POST", "/api/upload/round", fd, true);
-                const realMsg = await api("POST", `/api/chats/${activeChatId}/messages`, { text: "[round]" + up.url, image_url: "", reply_to_id: null });
-                messages.push(realMsg); CacheStore.saveChatMsgs(activeChatId, [realMsg]); renderMessages(true); loadChats();
-            } catch (err) { alert("Ошибка отправки кружочка: " + err.message); }
-        };
-
-        roundRec.start();
-        roundTimerInt = setInterval(() => {
-            roundSec++;
-            timerEl.textContent = formatVoiceSec(roundSec);
-            if (roundSec >= 60 && roundRec?.state === "recording") roundRec.stop();
-        }, 1000);
-    } catch { alert("Не удалось включить камеру или микрофон для записи кружочка"); }
-}
-
-function stopRoundRecord(cancel = false) {
-    roundCancelled = cancel;
-    if (roundRec && roundRec.state === "recording") roundRec.stop();
-}
-/* --- Модальные окна, Каналы/Группы (как в ТГ) и Подарки --- */
-function showModalBox(title, maxW = "440px") {
-    const bg = document.getElementById("modal-bg");
-    bg.querySelector(".modal-card").style.maxWidth = maxW;
-    document.getElementById("modal-title").textContent = title;
-    bg.style.display = "flex";
-}
-function closeModal() { document.getElementById("modal-bg").style.display = "none"; }
-function openLightbox(url) { document.getElementById("lightbox-img").src = url; document.getElementById("lightbox").style.display = "flex"; }
-
-let createChatIsChannel = false;
-
-function setCreateChatType(isChannel) {
-    createChatIsChannel = isChannel;
-    document.getElementById("cr-tab-grp")?.classList.toggle("active", !isChannel);
-    document.getElementById("cr-tab-chn")?.classList.toggle("active", isChannel);
-    const titleInp = document.getElementById("grp-title");
-    if (titleInp) titleInp.placeholder = isChannel ? "Название канала" : "Название группы";
-    const usersInp = document.getElementById("grp-users");
-    if (usersInp) usersInp.style.display = isChannel ? "none" : "block";
-}
-
-function openGroupModal() {
-    createChatIsChannel = false;
-    showModalBox("Создать группу или канал", "440px");
-    document.getElementById("modal-body").innerHTML = `
-        <div class="seg-tabs">
-            <button id="cr-tab-grp" class="active" onclick="setCreateChatType(false)">👥 Группа</button>
-            <button id="cr-tab-chn" onclick="setCreateChatType(true)">📢 Канал</button>
-        </div>
-        <input id="grp-title" type="text" placeholder="Название группы" maxlength="60">
-        <input id="grp-desc" type="text" placeholder="Описание (необязательно)" maxlength="250">
-        <input id="grp-username" type="text" placeholder="@публичная_ссылка (необязательно)" maxlength="40">
-        <input id="grp-users" type="text" placeholder="@участники через запятую">
-        <button class="btn-accent" onclick="createGroupOrChannel()">Создать</button>
-    `;
-}
-
-async function createGroupOrChannel() {
-    const title = document.getElementById("grp-title").value.trim();
-    const description = document.getElementById("grp-desc").value.trim();
-    const username = document.getElementById("grp-username").value.trim();
-    const usernames = document.getElementById("grp-users").value.split(",").map(s => s.trim()).filter(Boolean);
-    if (!title) return;
-    try {
-        const chat = await api("POST", "/api/chats/group", {
-            title, description, username, is_channel: createChatIsChannel, usernames: createChatIsChannel ? new Array() : usernames
-        });
-        closeModal(); await loadChats(); openChat(chat.id);
-    } catch (err) { alert(err.message); }
-}
-
-async function saveChatMeta(chatId) {
-    const title = document.getElementById("edit-chat-title-inp")?.value.trim();
-    const description = document.getElementById("edit-chat-desc-inp")?.value.trim() || "";
-    if (!title) return;
-    try { await api("PATCH", `/api/chats/${chatId}`, { title, description }); await loadChats(); openChatInfo(); }
-    catch (err) { alert(err.message); }
-}
-
-async function uploadChatAvatarFile(e, chatId) {
-    const file = e.target.files?.[0]; e.target.value = "";
-    if (!file) return;
-    try {
-        const fd = new FormData(); fd.append("file", file);
-        await api("POST", `/api/chats/${chatId}/avatar`, fd, true);
-        await loadChats(); openChatInfo();
-    } catch (err) { alert(err.message); }
-}
-
-async function toggleGroupMemberRole(chatId, memberId, newRole) {
-    try {
-        await api("POST", `/api/chats/${chatId}/members/${memberId}/role`, { role: newRole });
-        openChatInfo();
-    } catch (err) { alert(err.message); }
-}
-
-async function kickGroupMember(chatId, memberId) {
-    if (!confirm("Исключить участника из чата?")) return;
-    try {
-        await api("DELETE", `/api/chats/${chatId}/members/${memberId}`);
-        await loadChats(); openChatInfo();
-    } catch (err) { alert(err.message); }
-}
-
-async function addGroupMembersPrompt(chatId) {
-    const raw = prompt("Введите @username пользователей через запятую:");
-    if (!raw || !raw.trim()) return;
-    const usernames = raw.split(",").map(s => s.trim()).filter(Boolean);
-    try {
-        const res = await api("POST", `/api/chats/${chatId}/members`, { usernames });
-        alert(`Добавлено: ${res.added}`);
-        await loadChats(); openChatInfo();
-    } catch (err) { alert(err.message); }
-}
-
-async function openDmFromInfo(username) {
-    if (!username || username.toLowerCase() === me.username?.toLowerCase()) return;
-    try {
-        const chat = await api("POST", "/api/chats/dm", { username });
-        closeModal(); switchDock("chats"); await loadChats(); openChat(chat.id);
-    } catch (err) { alert(err.message); }
-}
-async function openChatInfo() {
-    const chat = chats.find(c => c.id === activeChatId);
-    if (!chat) return;
-    const isDm = chat.type === "dm", isChan = Boolean(chat.is_channel) || chat.type === "global";
-    showModalBox(isDm ? "Профиль пользователя" : (isChan ? "Информация о канале" : "Информация о группе"), "470px");
-    const body = document.getElementById("modal-body");
-    body.innerHTML = `<div class="empty-hint">Загрузка...</div>`;
-    try {
-        const full = await api("GET", `/api/chats/${chat.id}`);
-        const canEdit = canManageChat(full);
-        const isOwner = full.member_role === "owner";
-        const avaUrl = isDm && full.peer ? full.peer.avatar_url : full.avatar_url;
-        const letter = full.title ? full.title.charAt(0).toUpperCase() : "#";
-        const peerObj = isDm && full.peer ? full.peer : { verified: full.type === "global" || full.verified };
-        const subText = isDm && full.peer
-            ? `@${full.peer.username} • ${formatLastSeen(full.peer.last_seen_at, full.peer.online, full.peer.stealth)}`
-            : `${full.chat_username ? "@" + full.chat_username + " • " : ""}${full.member_count || 0} ${isChan ? "подписчиков" : "участников"}`;
-
-        let peerGiftsHtml = "";
-        if (isDm && full.peer) {
-            try {
-                const gifts = await api("GET", `/api/users/${full.peer.id}/gifts`);
-                peerGiftsHtml = `
-                    <div style="margin-top:8px">
-                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-                            <span style="font-size:12px;font-weight:700;color:var(--accent)">ПОДАРКИ (${gifts.length})</span>
-                            <button type="button" class="btn-accent small" onclick="openSendGiftModal(${full.peer.id}, '${full.peer.display_name.replace(/'/g, "")}')">🎁 Подарить</button>
-                        </div>
-                        ${gifts.length ? `<div class="gifts-grid">${gifts.slice(0, 8).map(g => `<div class="gift-card" title="От: ${g.from_display}"><span class="g-em">${g.gift_emoji}</span><span class="g-nm">${g.gift_name}</span></div>`).join("")}</div>` : `<div style="font-size:12px;color:var(--subtext)">Пока нет подарков — станьте первым!</div>`}
-                    </div>
-                `;
-            } catch {}
-        }
-
-        const heroHtml = `
-            <div style="text-align:center;padding:8px 0 12px;border-bottom:1px solid var(--border)">
-                <label style="cursor:${!isDm && canEdit ? "pointer" : "default"};display:inline-block" title="${!isDm && canEdit ? "Сменить аватарку" : ""}">
-                    <div class="ava big" style="margin:0 auto 10px">${avaUrl ? `<img src="${avaUrl}">` : letter}</div>
-                    ${!isDm && canEdit ? `<input type="file" accept="image/*" style="display:none" onchange="uploadChatAvatarFile(event, ${full.id})">` : ""}
-                </label>
-                <div style="font-size:18px;font-weight:800"><span class="${getGradClass(peerObj)}">${full.title}</span>${renderBadgesHtml(peerObj)}</div>
-                <div style="font-size:13px;color:var(--subtext);margin-top:3px">${subText}</div>
-                ${full.description ? `<div style="font-size:13px;color:var(--text);margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--surface)">${full.description}</div>` : ""}
-            </div>
-        `;
-
-        const editHtml = (!isDm && canEdit) ? `
-            <div class="admin-card" style="margin-top:4px">
-                <div class="card-label">Управление ${isChan ? "каналом" : "группой"}</div>
-                <input id="edit-chat-title-inp" type="text" value="${full.title.replace(/"/g, "&quot;")}" placeholder="Название" maxlength="60">
-                <input id="edit-chat-desc-inp" type="text" value="${(full.description || "").replace(/"/g, "&quot;")}" placeholder="Описание" maxlength="250">
-                <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <button type="button" class="btn-accent small" onclick="saveChatMeta(${full.id})">Сохранить</button>
-                    ${full.type === "group" ? `<button type="button" class="btn-ghost" onclick="addGroupMembersPrompt(${full.id})">+ Добавить участников</button>` : ""}
-                </div>
-            </div>
-        ` : "";
-
-        const membersList = full.members || new Array();
-        const membersHtml = !isDm ? `
-            <div style="font-size:12px;font-weight:700;color:var(--accent);margin-top:6px">${isChan ? "ПОДПИСЧИКИ И АДМИНЫ" : "УЧАСТНИКИ"} (${membersList.length})</div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-                ${membersList.map(m => {
-                    const mLetter = m.display_name ? m.display_name.charAt(0).toUpperCase() : "U";
-                    const isMCreator = m.username?.toLowerCase() === SUPER_ADMIN || m.role === "owner";
-                    const isMAdmin = m.role === "admin";
-                    const roleTag = isMCreator ? `<span style="color:var(--gold);font-size:11px;font-weight:700">владелец</span>` : (isMAdmin ? `<span style="color:var(--accent);font-size:11px;font-weight:700">админ</span>` : "");
-                    const ownerControls = (full.type === "group" && isOwner && m.id !== me.id) ? `<div style="display:flex;gap:4px;margin-top:4px" onclick="event.stopPropagation()"><button type="button" class="btn-ghost" style="padding:2px 7px;font-size:11px" onclick="toggleGroupMemberRole(${full.id}, ${m.id}, '${isMAdmin ? "member" : "admin"}')">${isMAdmin ? "Снять админа" : "Назначить админом"}</button><button type="button" class="btn-ghost" style="padding:2px 7px;font-size:11px;color:var(--danger)" onclick="kickGroupMember(${full.id}, ${m.id})">Исключить</button></div>` : "";
-                    return `<div class="chat-item" style="padding:8px 10px;border-radius:12px;background:var(--surface)" onclick="openDmFromInfo('${m.username}')"><div class="ava" style="width:38px;height:38px;font-size:15px">${m.avatar_url ? `<img src="${m.avatar_url}">` : mLetter}</div><div class="chat-meta"><div class="chat-top"><span class="chat-name" style="font-size:14px"><span class="${getGradClass(m)}">${m.display_name}</span>${renderBadgesHtml(m)}</span>${roleTag}</div><div class="chat-top" style="margin-top:1px"><span class="chat-prev" style="font-size:12px;margin:0">@${m.username}</span><span style="color:${m.online ? "var(--ok)" : "var(--subtext)"};font-size:11.5px">${m.online ? "в сети" : "офлайн"}</span></div>${ownerControls}</div></div>`;
-                }).join("")}
-            </div>
-        ` : "";
-
-        const leaveBtn = full.type === "group" ? `<button type="button" class="btn-danger-full" onclick="leaveCurrentGroup()">${isChan ? "Отписаться от канала" : "Покинуть группу"}</button>` : "";
-        body.innerHTML = heroHtml + peerGiftsHtml + editHtml + membersHtml + leaveBtn;
-    } catch { body.innerHTML = `<div class="empty-hint">Не удалось загрузить информацию</div>`; }
-}
-
-async function leaveCurrentGroup() {
-    if (!activeChatId || !confirm("Выйти из чата / канала?")) return;
-    await api("DELETE", `/api/chats/${activeChatId}/members/me`);
-    closeModal(); closeChat(); loadChats();
-}
-/* --- Админ-панель (@ichat) --- */
-function openAdminModal() {
-    showModalBox("🛡️ Центр управления (Админ-панель)", "680px");
-    const isSuper = me?.username?.toLowerCase() === SUPER_ADMIN;
-    document.getElementById("modal-body").innerHTML = `
-        <div class="seg-tabs">
-            <button id="adm-t-users" class="active" onclick="switchAdmTab('users')">Пользователи</button>
-            <button id="adm-t-ips" onclick="switchAdmTab('ips')">Баны по IP</button>
-            ${isSuper ? `<button id="adm-t-promos" onclick="switchAdmTab('promos')">Промокоды</button>` : ""}
-        </div>
-        <div id="admin-content"></div>
-    `;
-    renderAdminUsers();
-}
-
-function switchAdmTab(t) {
-    document.querySelectorAll("#modal-body .seg-tabs button").forEach(b => b.classList.remove("active"));
-    document.getElementById("adm-t-" + t)?.classList.add("active");
-    if (t === "users") renderAdminUsers();
-    else if (t === "ips") renderAdminIps();
-    else if (t === "promos") renderAdminPromos();
-}
-
-async function renderAdminUsers() {
-    const box = document.getElementById("admin-content");
-    try {
-        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
-        const isSuperViewer = me.username?.toLowerCase() === SUPER_ADMIN;
-        box.innerHTML = `
-            <div class="admin-stats">
-                <div class="admin-card"><b>${users.length}</b><span>Аккаунтов</span></div>
-                <div class="admin-card"><b>${users.filter(u => u.online).length}</b><span>В сети</span></div>
-                <div class="admin-card"><b>${users.filter(u => u.is_premium).length}</b><span>Premium</span></div>
-            </div>
-            <input type="text" placeholder="Поиск по нику..." value="${adminQuery}" oninput="adminQuery=this.value;clearTimeout(admSearchTimer);admSearchTimer=setTimeout(renderAdminUsers,300)">
-            ${users.map(u => {
-                const isTargetSuper = u.username?.toLowerCase() === SUPER_ADMIN;
-                return `
-                    <div class="admin-card">
-                        <div class="chat-top">
-                            <span><b>${u.display_name}</b> (@${u.username}) ${renderBadgesHtml(u)}</span>
-                            <span>${u.online ? "🟢" : "⚪"} ${u.status}</span>
-                        </div>
-                        <div class="admin-btns">
-                            ${u.id !== me.id && !isTargetSuper ? `
-                                ${isSuperViewer ? `
-                                    <button class="btn-ghost" style="color:#fbbf24" onclick="admSetPremium(${u.id}, ${u.is_premium ? 0 : 30})">${u.is_premium ? "👑 Снять Premium" : "👑 Выдать Premium (30д)"}</button>
-                                    <button class="btn-ghost" onclick="admSetVerify(${u.id}, ${!u.verified})">${u.verified ? "✖ Снять галочку" : "☑️ Выдать галочку"}</button>
-                                ` : ""}
-                                <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "frozen" ? "active" : "frozen"}')">${u.status === "frozen" ? "Разморозить" : "Заморозить"}</button>
-                                <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "banned" ? "active" : "banned"}')">${u.status === "banned" ? "Разбанить" : "Бан"}</button>
-                                ${isSuperViewer ? `<button class="btn-ghost" onclick="admSetRole(${u.id}, '${u.role === "admin" ? "user" : "admin"}')">${u.role === "admin" ? "Снять админа" : "Сделать админом"}</button>` : ""}
-                            ` : `${isTargetSuper ? "Главный администратор" : "Это вы"}`}
-                        </div>
-                    </div>
-                `;
-            }).join("")}
-        `;
-    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
-}
-
-async function admSetStatus(id, status) { await api("POST", `/api/admin/users/${id}/status`, { status }); renderAdminUsers(); }
-async function admSetRole(id, role) { await api("POST", `/api/admin/users/${id}/role`, { role }); renderAdminUsers(); }
-async function admSetVerify(id, verified) { await api("POST", `/api/admin/users/${id}/verify`, { verified }); renderAdminUsers(); }
-async function admSetPremium(id, days) { await api("POST", `/api/admin/users/${id}/premium`, { days }); renderAdminUsers(); }
-
-async function renderAdminIps() {
-    const box = document.getElementById("admin-content");
-    const ips = await api("GET", "/api/admin/ips");
-    box.innerHTML = `
-        <div style="display:flex;gap:8px"><input id="ban-ip-val" placeholder="IP"><input id="ban-ip-why" placeholder="Причина"><button class="btn-accent small" onclick="admBanIp()">Забанить</button></div>
-        ${ips.map(x => `<div class="admin-card"><div class="chat-top"><b>${x.ip}</b><button class="btn-ghost" onclick="admUnbanIp('${x.ip}')">Снять</button></div><div style="font-size:12px;color:var(--subtext)">${x.reason || "Без причины"}</div></div>`).join("")}
-    `;
-}
-async function admBanIp() {
-    const ip = document.getElementById("ban-ip-val").value.trim(), reason = document.getElementById("ban-ip-why").value.trim();
-    if (!ip) return; await api("POST", "/api/admin/ips", { ip, reason }); renderAdminIps();
-}
-async function admUnbanIp(ip) { await api("DELETE", "/api/admin/ips/" + encodeURIComponent(ip)); renderAdminIps(); }
-
-async function renderAdminPromos() {
-    const box = document.getElementById("admin-content");
-    const promos = await api("GET", "/api/admin/promos");
-    box.innerHTML = `
-        <div class="admin-card">
-            <div class="card-label">Создать промокод на iChat Premium</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input id="new-promo-code" placeholder="Код (VIP2027)" style="flex:1;min-width:110px;text-transform:uppercase">
-                <input id="new-promo-days" value="30" placeholder="Дней" style="width:70px">
-                <input id="new-promo-uses" value="1" placeholder="Активаций" style="width:85px">
-                <button class="btn-accent small" onclick="admCreatePromo()">Создать</button>
-            </div>
-        </div>
-        ${promos.map(p => `<div class="admin-card"><div class="chat-top"><b>🎟️ ${p.code} (${p.days} дн.)</b><button class="btn-ghost" onclick="admDeletePromo('${p.code}')">Удалить</button></div><div style="font-size:12px;color:var(--subtext)">Осталось активаций: ${p.uses_left}</div></div>`).join("")}
-    `;
-}
-async function admCreatePromo() {
-    const code = document.getElementById("new-promo-code").value.trim(), days = parseInt(document.getElementById("new-promo-days").value || "30", 10), uses = parseInt(document.getElementById("new-promo-uses").value || "1", 10);
-    if (!code) return; await api("POST", "/api/admin/promos", { code, days, uses }); renderAdminPromos();
-}
-async function admDeletePromo(code) { await api("DELETE", "/api/admin/promos/" + encodeURIComponent(code)); renderAdminPromos(); }
-/* --- WebSocket и Мобильный UX --- */
-function connectWS() {
-    if (ws && ws.readyState <= 1) return;
-    const pill = document.getElementById("ws-pill");
-    ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-    ws.onopen = () => { pill.classList.add("ok"); loadChats(); };
-    ws.onclose = () => { pill.classList.remove("ok"); setTimeout(connectWS, 3000); };
-    ws.onmessage = async e => {
-        let ev; try { ev = JSON.parse(e.data); } catch { return; }
-        if (ev.type === "presence_snapshot") { onlineSet = new Set(ev.online_user_ids || new Array()); renderHeader(); }
-        else if (ev.type === "presence") { ev.online ? onlineSet.add(ev.user_id) : onlineSet.delete(ev.user_id); renderHeader(); }
-        else if (ev.type === "typing" && ev.user_id !== me.id) {
-            if (!typingMap.has(ev.chat_id)) typingMap.set(ev.chat_id, new Map());
-            typingMap.get(ev.chat_id).set(ev.user_id, ev.display_name);
-            if (ev.chat_id === activeChatId) renderHeader();
-            setTimeout(() => { typingMap.get(ev.chat_id)?.delete(ev.user_id); if (ev.chat_id === activeChatId) renderHeader(); }, 3200);
-        } else if (ev.type === "message_new") {
-            const m = ev.message;
-            CacheStore.saveChatMsgs(m.chat_id, [m]);
-            if (m.sender.id !== me.id) showPushNotify(m);
-            if (m.chat_id === activeChatId) {
-                if (!messages.some(x => x.id === m.id)) { messages.push(m); renderMessages(true); }
-                if (m.sender.id !== me.id) markRead(m.id);
-            }
-            loadChats();
-        } else if (ev.type === "message_edited") {
-            const idx = messages.findIndex(x => x.id === ev.message.id);
-            if (idx !== -1) { messages[idx] = ev.message; renderMessages(false); }
-            loadChats();
-        } else if (ev.type === "message_deleted") {
-            const m = messages.find(x => x.id === ev.id);
-            if (m) { m.deleted = true; m.text = ""; m.image_url = ""; renderMessages(false); }
-            loadChats();
-        } else if (ev.type === "message_react" && ev.chat_id === activeChatId && ev.reactions) {
-            const m = messages.find(x => x.id === ev.message_id);
-            if (m) { m._reactions = ev.reactions; renderMessages(false); }
-        } else if (ev.type === "read" && ev.chat_id === activeChatId && ev.user_id !== me.id) {
-            peerLastReadId = Math.max(peerLastReadId, ev.message_id); renderMessages(false);
-        } else if (ev.type === "gift_received") {
-            playBellSound();
-            alert(`🎁 ${ev.from_display} подарил(а) вам ${ev.gift_emoji} (${ev.gift_name})!`);
-        } else if (ev.type === "chat_new" || ev.type === "chat_updated") loadChats();
-        else if (ev.type === "chat_removed") { if (ev.chat_id === activeChatId) closeChat(); loadChats(); }
-        else if (ev.type === "account_status" || ev.type === "role_changed" || ev.type === "verified_changed" || ev.type === "premium_changed") {
-            me = await api("GET", "/api/me"); CacheStore.set("me", me); paintMe(); loadChats();
-        }
-    };
-}
-
-function initMobileUX() {
-    if (window.visualViewport) {
-        const updateH = () => { document.documentElement.style.setProperty("--app-h", window.visualViewport.height + "px"); };
-        window.visualViewport.addEventListener("resize", updateH); updateH();
-    }
-    let sx = 0, sy = 0;
-    document.addEventListener("touchstart", e => { sx = e.touches.item(0).clientX; sy = e.touches.item(0).clientY; }, { passive: true });
-    document.addEventListener("touchend", e => {
-        if (!activeChatId || window.innerWidth > 768) return;
-        const dx = e.changedTouches.item(0).clientX - sx, dy = Math.abs(e.changedTouches.item(0).clientY - sy);
-        if (sx < 65 && dx > 85 && dy < 60) closeChat();
-    }, { passive: true });
-}
-/* ==================== ОЧИСТКА ИСТОРИИ КАНАЛА И ГРУППЫ (iChat 1.0) ==================== */
-async function clearChatMessagesAdmin(chatId) {
-    if (!confirm("Удалить ВСЕ сообщения из этого канала/чата безвозвратно?")) return;
-    try {
-        await api("DELETE", `/api/chats/${chatId}/messages`);
-        messages = new Array();
-        localStorage.removeItem(CACHE_PREFIX + "msgs_" + chatId);
-        renderMessages(false);
-        await loadChats();
-        closeModal();
-    } catch (err) {
-        alert(err.message);
-    }
-}
-
-const _origOpenChatInfoClear = openChatInfo;
-openChatInfo = async function() {
-    await _origOpenChatInfoClear();
-    if (!activeChatId) return;
-    const chat = chats.find(c => c.id === activeChatId);
-    if (!chat || chat.type === "dm" || !canManageChat(chat)) return;
-
-    const saveBtn = document.querySelector("#modal-body .admin-card button.btn-accent");
-    if (saveBtn && !document.getElementById("clear-chat-history-btn")) {
-        const clrBtn = document.createElement("button");
-        clrBtn.id = "clear-chat-history-btn";
-        clrBtn.type = "button";
-        clrBtn.className = "btn-ghost";
-        clrBtn.style.color = "var(--danger)";
-        clrBtn.textContent = "🧹 Очистить все сообщения";
-        clrBtn.onclick = () => clearChatMessagesAdmin(chat.id);
-        saveBtn.insertAdjacentElement("afterend", clrBtn);
-    }
-};
-
-const _origConnectWSClear = connectWS;
-connectWS = function() {
-    _origConnectWSClear();
-    if (!ws || ws._clearHooked) return;
-    ws._clearHooked = true;
-    const prevOnMsg = ws.onmessage;
-    ws.onmessage = async function(e) {
-        let ev = null;
-        try { ev = JSON.parse(e.data); } catch {}
-        if (ev && ev.type === "chat_cleared") {
-            localStorage.removeItem(CACHE_PREFIX + "msgs_" + ev.chat_id);
-            if (ev.chat_id === activeChatId) {
-                messages = new Array();
-                renderMessages(false);
-            }
-            loadChats();
-            return;
-        }
-        if (prevOnMsg) await prevOnMsg.call(this, e);
-    };
-};
-/* ==================== ФИНАЛ iChat 1.0: ОБЛОЖКА ПРОФИЛЯ, ЧУЖОЙ ПРОФИЛЬ КАК В ТГ И КРУЖОЧКИ ==================== */
-const PROFILE_COVERS = [
-    { name: "Космос 2027", css: "linear-gradient(135deg, #0f3642 0%, #1d4ed8 50%, #311042 100%)" },
-    { name: "Новогодний салют", css: "linear-gradient(135deg, #3b0764 0%, #be123c 55%, #f59e0b 100%)" },
-    { name: "Королевское золото", css: "linear-gradient(135deg, #1c1917 0%, #92400e 50%, #fbbf24 100%)" },
-    { name: "Изумрудный лес", css: "linear-gradient(135deg, #022c22 0%, #047857 55%, #34d399 100%)" },
-    { name: "Кибер-неон", css: "linear-gradient(135deg, #090d16 0%, #6d28d9 50%, #06b6d4 100%)" },
-    { name: "Персиковый закат", css: "linear-gradient(135deg, #431407 0%, #ea580c 55%, #fda4af 100%)" }
-];
-
-function applyProfileCover() {
-    if (!me) return;
-    const box = document.getElementById("tg-cover-box");
-    if (!box) return;
-    const cover = me.profile_cover || localStorage.getItem(CACHE_PREFIX + "cover_" + me.id) || PROFILE_COVERS[0].css;
-    box.style.background = cover;
-}
-
-function openProfileCoverModal() {
-    showModalBox("🎨 Фон (обложка) профиля", "430px");
-    const body = document.getElementById("modal-body");
-    body.innerHTML = `
-        <div class="card-label">Выберите стиль обложки</div>
-        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
-            ${PROFILE_COVERS.map((c, idx) => `
-                <div onclick="setPresetCover(${idx})" style="height:56px;border-radius:12px;background:${c.css};cursor:pointer;display:flex;align-items:flex-end;padding:6px 10px;font-size:11.5px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,0.2)">
-                    ${c.name}
-                </div>
-            `).join("")}
-        </div>
-        <label class="btn-ghost" style="text-align:center;cursor:pointer;margin-top:6px">
-            🖼️ Загрузить своё фото на фон 👑
-            <input type="file" accept="image/*" style="display:none" onchange="uploadCustomCover(event)">
-        </label>
-    `;
-}
-
-async function setPresetCover(idx) {
-    const css = PROFILE_COVERS[idx]?.css || PROFILE_COVERS[0].css;
-    localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
-    try {
-        me = await api("PATCH", "/api/me", { profile_cover: css });
-        CacheStore.set("me", me);
-    } catch {}
-    applyProfileCover();
-    closeModal();
-}
-
-async function uploadCustomCover(e) {
-    const f = e.target.files?.[0]; e.target.value = "";
-    if (!f) return;
-    if (!hasPremium()) { openPremiumModal(); return; }
-    try {
-        const fd = new FormData();
-        fd.append("file", f);
-        const up = await api("POST", "/api/upload/image", fd, true);
-        const css = `url('${up.url}') center/cover no-repeat`;
-        localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
-        me = await api("PATCH", "/api/me", { profile_cover: css });
-        CacheStore.set("me", me);
-        applyProfileCover();
-        closeModal();
-    } catch (err) { alert(err.message); }
-}
-
-function copyMyPublicId() {
-    const idStr = String(getPublicId(me));
-    const el = document.getElementById("prof-id-line");
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(idStr).then(() => {
-            if (el) {
-                el.textContent = `ID: ${idStr} ✅ Скопировано`;
-                setTimeout(() => { el.textContent = `ID: ${idStr} 📋`; }, 1600);
-            }
-        });
-    } else {
-        prompt("Скопируйте ваш ID:", idStr);
-    }
-}
-
-function formatBirthdayRu(isoDate) {
-    if (!isoDate) return "";
-    const parts = isoDate.split("-");
-    if (parts.length !== 3) return isoDate;
-    const months = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
-    const mIdx = parseInt(parts[1], 10) - 1;
-    const day = parseInt(parts[2], 10);
-    return `${day} ${months[mIdx] || parts[1]} ${parts[0]} г.`;
-}
-
-const _origPaintMeTg = paintMe;
-paintMe = function() {
-    _origPaintMeTg();
-    if (!me) return;
-    applyProfileCover();
-    const idEl = document.getElementById("prof-id-line");
-    if (idEl) idEl.textContent = `ID: ${getPublicId(me)} 📋`;
-
-    const bioVal = me.bio || localStorage.getItem(CACHE_PREFIX + "bio_" + me.id) || "";
-    const bioInp = document.getElementById("edit-bio");
-    if (bioInp) bioInp.value = bioVal;
-
-    const bdayVal = me.birthday || localStorage.getItem(CACHE_PREFIX + "bday_" + me.id) || "";
-    const bdayInp = document.getElementById("edit-bday");
-    if (bdayInp) bdayInp.value = bdayVal;
-
-    const bdayLine = document.getElementById("prof-bday-line");
-    if (bdayLine) {
-        if (bdayVal) {
-            bdayLine.style.display = "block";
-            bdayLine.textContent = "🎂 День рождения: " + formatBirthdayRu(bdayVal);
-        } else {
-            bdayLine.style.display = "none";
-        }
-    }
-};
-
-saveProfile = async function() {
-    try {
-        const display_name = document.getElementById("edit-display").value.trim();
-        const username = document.getElementById("edit-username").value.trim();
-        const bio = document.getElementById("edit-bio")?.value.trim() || "";
-        const birthday = document.getElementById("edit-bday")?.value || "";
-        localStorage.setItem(CACHE_PREFIX + "bio_" + me.id, bio);
-        localStorage.setItem(CACHE_PREFIX + "bday_" + me.id, birthday);
-        me = await api("PATCH", "/api/me", { display_name, username, bio, birthday });
-        CacheStore.set("me", me);
-        paintMe();
-        alert("Профиль сохранён");
-    } catch (err) { alert(err.message); }
-};
-async function openUserProfileModal(username) {
-    if (!username) return;
-    if (username.toLowerCase() === me?.username?.toLowerCase()) {
-        closeModal();
-        switchDock("profile");
-        return;
-    }
-    showModalBox("Профиль", "440px");
-    const body = document.getElementById("modal-body");
-    body.innerHTML = `<div class="empty-hint">Загрузка профиля...</div>`;
-    try {
-        const u = await api("GET", `/api/users/${encodeURIComponent(username)}/profile`);
-        const isPrem = Boolean(u.is_premium) || u.username.toLowerCase() === SUPER_ADMIN;
-        const letter = u.display_name ? u.display_name.charAt(0).toUpperCase() : "U";
-        const coverBg = u.profile_cover || PROFILE_COVERS[0].css;
-        const statusStr = formatLastSeen(u.last_seen_at, u.online, u.stealth);
-        const pubId = u.public_id || u.id;
-        const gifts = u.gifts || new Array();
-
-        body.innerHTML = `
-            <div class="tg-profile-card" style="margin:-6px -4px 4px">
-                <div class="tg-cover" style="background:${coverBg};height:105px"></div>
-                <div class="hero-ava-wrap" style="margin-top:-44px">
-                    <div class="ava big ${isPrem ? "prem-ring" : ""}" style="margin:0 auto">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
-                </div>
-                <div class="hero-name" style="margin-top:6px"><span class="${getGradClass(u)}">${u.display_name}</span>${renderBadgesHtml(u)}</div>
-                <div class="hero-tag" style="color:${u.online ? "var(--ok)" : "var(--subtext)"}">${statusStr}</div>
-                <div class="prof-quick-actions" style="padding-bottom:4px">
-                    <button type="button" class="prof-pill-btn" style="background:var(--accent);color:#09111e;border:none" onclick="startDmDirectly('${u.username}')">💬 Написать</button>
-                    <button type="button" class="prof-pill-btn" onclick="openSendGiftModal(${u.id}, '${u.display_name.replace(/'/g, "")}')">🎁 Подарок</button>
-                    <button type="button" class="prof-pill-btn" onclick="navigator.clipboard?.writeText('${location.origin}/?dm=${u.username}');alert('Ссылка скопирована')">🔗 Ссылка</button>
-                </div>
-            </div>
-
-            <div class="admin-card" style="gap:8px">
-                ${u.bio ? `<div><div style="font-size:11px;color:var(--accent);font-weight:700">О себе</div><div style="font-size:13.5px;margin-top:2px">${u.bio}</div></div>` : ""}
-                <div>
-                    <div style="font-size:11px;color:var(--accent);font-weight:700">Имя пользователя</div>
-                    <div style="font-size:13.5px;margin-top:2px">@${u.username}</div>
-                </div>
-                <div>
-                    <div style="font-size:11px;color:var(--accent);font-weight:700">ID аккаунта</div>
-                    <div style="font-size:13.5px;margin-top:2px">${pubId}</div>
-                </div>
-                ${u.birthday ? `<div><div style="font-size:11px;color:var(--accent);font-weight:700">День рождения</div><div style="font-size:13.5px;margin-top:2px">🎂 ${formatBirthdayRu(u.birthday)}</div></div>` : ""}
-            </div>
-
-            <div class="admin-card">
-                <div style="display:flex;justify-content:space-between;align-items:center">
-                    <span class="card-label" style="margin:0">🎁 Подарки (${gifts.length})</span>
-                    <button type="button" class="btn-ghost" style="padding:3px 9px;font-size:11.5px" onclick="openSendGiftModal(${u.id}, '${u.display_name.replace(/'/g, "")}')">+ Отправить</button>
-                </div>
-                ${gifts.length ? `<div class="gifts-grid">${gifts.map(g => `<div class="gift-card" title="От: ${g.from_display}${g.comment ? " — " + g.comment : ""}"><span class="g-em">${g.gift_emoji}</span><span class="g-nm">${g.gift_name}</span></div>`).join("")}</div>` : `<div style="font-size:12px;color:var(--subtext)">Пока нет подарков — отправьте первый!</div>`}
-            </div>
-        `;
-    } catch {
-        body.innerHTML = `<div class="empty-hint">Не удалось загрузить профиль пользователя</div>`;
-    }
-}
-
-async function startDmDirectly(username) {
-    if (!username || username.toLowerCase() === me.username?.toLowerCase()) return;
-    try {
-        const chat = await api("POST", "/api/chats/dm", { username });
-        closeModal(); switchDock("chats"); await loadChats(); openChat(chat.id);
-    } catch (err) { alert(err.message); }
-}
-
-const _prevOpenChatInfoTg = openChatInfo;
-openChatInfo = async function() {
-    const chat = chats.find(c => c.id === activeChatId);
-    if (chat && chat.type === "dm" && chat.peer) {
-        return openUserProfileModal(chat.peer.username);
-    }
-    return _prevOpenChatInfoTg();
-};
-
-openDmFromInfo = async function(username) {
-    return openUserProfileModal(username);
-};
-/* --- Переключатель ГС <-> Кружочек как в Telegram --- */
-let currentMediaMode = "voice";
-let mediaHoldTimer = null;
-let mediaWasHeld = false;
-
-function setMediaMode(mode) {
-    currentMediaMode = mode;
-    const btn = document.getElementById("media-mode-btn");
-    const vIcon = document.getElementById("icon-mode-voice");
-    const rIcon = document.getElementById("icon-mode-round");
-    if (btn) btn.dataset.mode = mode;
-    if (vIcon) vIcon.style.display = mode === "voice" ? "block" : "none";
-    if (rIcon) rIcon.style.display = mode === "round" ? "block" : "none";
-}
-
-function onMediaHoldStart(e) {
-    if (e.button && e.button !== 0) return;
-    mediaWasHeld = false;
-    clearTimeout(mediaHoldTimer);
-    mediaHoldTimer = setTimeout(() => {
-        mediaWasHeld = true;
-        if (currentMediaMode === "voice") toggleVoiceRecord();
-        else startRoundRecord();
-    }, 260);
-}
-
-function onMediaHoldEnd() {
-    clearTimeout(mediaHoldTimer);
-    if (mediaWasHeld) {
-        if (currentMediaMode === "voice" && mediaRec && mediaRec.state === "recording") {
-            voiceCancelled = false;
-            mediaRec.stop();
-        } else if (currentMediaMode === "round" && roundRec && roundRec.state === "recording") {
-            stopRoundRecord(false);
-        }
-    }
-}
-
-function onMediaModeClick() {
-    if (mediaWasHeld) {
-        mediaWasHeld = false;
-        return;
-    }
-    if (mediaRec && mediaRec.state === "recording") {
-        voiceCancelled = false;
-        mediaRec.stop();
-        return;
-    }
-    setMediaMode(currentMediaMode === "voice" ? "round" : "voice");
-}
-
-startRoundRecord = async function() {
-    if (!activeChatId) return;
-    try {
-        try {
-            roundStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } },
-                audio: true
-            });
-        } catch {
-            roundStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-        }
-
-        const overlay = document.getElementById("round-rec-overlay");
-        const vid = document.getElementById("round-preview-vid");
-        vid.srcObject = roundStream;
-        await vid.play().catch(() => {});
-        overlay.style.display = "flex";
-
-        roundChunks = new Array();
-        roundSec = 0;
-        roundCancelled = false;
-        const timerEl = document.getElementById("round-rec-timer");
-        timerEl.textContent = "0:00";
-
-        let mime = "";
-        if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) mime = "video/webm;codecs=vp8,opus";
-        else if (MediaRecorder.isTypeSupported("video/webm")) mime = "video/webm";
-        else if (MediaRecorder.isTypeSupported("video/mp4")) mime = "video/mp4";
-
-        roundRec = mime ? new MediaRecorder(roundStream, { mimeType: mime }) : new MediaRecorder(roundStream);
-        roundRec.ondataavailable = e => { if (e.data && e.data.size > 0) roundChunks.push(e.data); };
-        roundRec.onstop = async () => {
-            clearInterval(roundTimerInt);
-            overlay.style.display = "none";
-            if (roundStream) {
-                roundStream.getTracks().forEach(t => t.stop());
-                roundStream = null;
-            }
-            if (roundCancelled || !roundChunks.length) return;
-
-            const finalType = roundRec.mimeType || "video/webm";
-            const ext = finalType.includes("mp4") ? "mp4" : "webm";
-            const blob = new Blob(roundChunks, { type: finalType });
-            const file = new File([blob], `round_${Date.now()}.${ext}`, { type: finalType });
-
-            try {
-                const fd = new FormData();
-                fd.append("file", file);
-                const up = await api("POST", "/api/upload/round", fd, true);
-                const realMsg = await api("POST", `/api/chats/${activeChatId}/messages`, {
-                    text: "[round]" + up.url,
-                    image_url: "",
-                    reply_to_id: null
-                });
-                messages.push(realMsg);
-                CacheStore.saveChatMsgs(activeChatId, [realMsg]);
-                renderMessages(true);
-                loadChats();
-            } catch (err) {
-                alert("Ошибка отправки кружочка: " + err.message);
-            }
-        };
-
-        roundRec.start(250);
-        roundTimerInt = setInterval(() => {
-            roundSec++;
-            timerEl.textContent = formatVoiceSec(roundSec);
-            if (roundSec >= 60 && roundRec && roundRec.state === "recording") roundRec.stop();
-        }, 1000);
-    } catch (err) {
-        alert("Нет доступа к камере или микрофону: " + (err?.message || "разрешите доступ в браузере"));
-    }
-};
-
-toggleRoundVideo = function(wrap) {
-    const vid = wrap.querySelector("video");
-    const badge = wrap.querySelector(".round-badge");
-    if (!vid) return;
-    if (vid.muted) {
-        vid.muted = false;
-        vid.currentTime = 0;
-        vid.play().catch(() => {});
-        if (badge) badge.textContent = "🔊 Звук вкл";
-    } else if (!vid.paused) {
-        vid.pause();
-        if (badge) badge.textContent = "⏸ Пауза";
-    } else {
-        vid.play().catch(() => {});
-        if (badge) badge.textContent = "🔊 Звук вкл";
-    }
-};
-/* ==================== iChat 1.2: ФИКС ОБЛОЖЕК ПРОФИЛЯ И КАСТОМНЫЙ ПИКЕР ДАТЫ РОЖДЕНИЯ ==================== */
-const PROFILE_COVERS_V12 = [
-    { name: "Космос 2027", css: "linear-gradient(135deg, #0f3642 0%, #1d4ed8 50%, #311042 100%)" },
-    { name: "Новогодний салют", css: "linear-gradient(135deg, #3b0764 0%, #be123c 55%, #f59e0b 100%)" },
-    { name: "Королевское золото", css: "linear-gradient(135deg, #1c1917 0%, #92400e 50%, #fbbf24 100%)" },
-    { name: "Изумрудный лес", css: "linear-gradient(135deg, #022c22 0%, #047857 55%, #34d399 100%)" },
-    { name: "Кибер-неон", css: "linear-gradient(135deg, #090d16 0%, #6d28d9 50%, #06b6d4 100%)" },
-    { name: "Персиковый закат", css: "linear-gradient(135deg, #431407 0%, #ea580c 55%, #fda4af 100%)" },
-    { name: "Северное сияние", css: "linear-gradient(135deg, #042f2e 0%, #0d9488 50%, #38bdf8 100%)" },
-    { name: "Глубокий графит", css: "linear-gradient(135deg, #0f172a 0%, #334155 50%, #020617 100%)" }
-];
-
-const RU_MONTHS_SHORT = [
-    "Января", "Февраля", "Марта", "Апреля", "Мая", "Июня",
-    "Июля", "Августа", "Сентября", "Октября", "Ноября", "Декабря"
-];
-
-function initCustomBdaySelects() {
-    const dSel = document.getElementById("bday-day");
-    const mSel = document.getElementById("bday-month");
-    const ySel = document.getElementById("bday-year");
-    if (!dSel || !mSel || !ySel || dSel.options.length > 0) return;
-
-    dSel.innerHTML = `<option value="">День</option>` + Array.from({ length: 31 }, (_, i) => {
-        const v = String(i + 1).padStart(2, "0");
-        return `<option value="${v}">${i + 1}</option>`;
-    }).join("");
-
-    mSel.innerHTML = `<option value="">Месяц</option>` + RU_MONTHS_SHORT.map((name, i) => {
-        const v = String(i + 1).padStart(2, "0");
-        return `<option value="${v}">${name}</option>`;
-    }).join("");
-
-    const curYear = new Date().getFullYear();
-    let yHtml = `<option value="">Год</option>`;
-    for (let y = curYear; y >= 1950; y--) {
-        yHtml += `<option value="${y}">${y}</option>`;
-    }
-    ySel.innerHTML = yHtml;
-}
-
-function setCustomBdayValue(isoDate) {
-    initCustomBdaySelects();
-    const dSel = document.getElementById("bday-day");
-    const mSel = document.getElementById("bday-month");
-    const ySel = document.getElementById("bday-year");
-    if (!dSel || !mSel || !ySel) return;
-    if (!isoDate || !isoDate.includes("-")) {
-        dSel.value = ""; mSel.value = ""; ySel.value = "";
-        return;
-    }
-    const [y, m, d] = isoDate.split("-");
-    ySel.value = y || "";
-    mSel.value = m || "";
-    dSel.value = d || "";
-}
-
-function getCustomBdayValue() {
-    const d = document.getElementById("bday-day")?.value || "";
-    const m = document.getElementById("bday-month")?.value || "";
-    const y = document.getElementById("bday-year")?.value || "";
-    if (!d || !m || !y) return "";
-    return `${y}-${m}-${d}`;
-}
-
-function clearCustomBday() {
-    setCustomBdayValue("");
-}
-
-applyProfileCover = function() {
-    if (!me) return;
-    const box = document.getElementById("tg-cover-box");
-    if (!box) return;
-    const cover = me.profile_cover || localStorage.getItem(CACHE_PREFIX + "cover_" + me.id) || PROFILE_COVERS_V12[0].css;
-    box.style.background = cover;
-    box.style.backgroundSize = "cover";
-    box.style.backgroundPosition = "center";
-};
-
-openProfileCoverModal = function() {
-    showModalBox("🎨 Фон (обложка) профиля", "440px");
-    const body = document.getElementById("modal-body");
-    body.innerHTML = `
-        <div class="card-label">Выберите стиль обложки</div>
-        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
-            ${PROFILE_COVERS_V12.map((c, idx) => `
-                <div onclick="setPresetCoverV12(${idx})" style="height:56px;border-radius:12px;background:${c.css};cursor:pointer;display:flex;align-items:flex-end;padding:6px 10px;font-size:11.5px;font-weight:700;color:#fff;border:1px solid rgba(255,255,255,0.2)">
-                    ${c.name}
-                </div>
-            `).join("")}
-        </div>
-        <label class="btn-accent" style="text-align:center;cursor:pointer;margin-top:8px;display:block">
-            🖼️ Загрузить своё фото на фон 👑
-            <input type="file" accept="image/*" style="display:none" onchange="uploadCustomCoverV12(event)">
-        </label>
-    `;
-};
-
-async function setPresetCoverV12(idx) {
-    const css = PROFILE_COVERS_V12[idx]?.css || PROFILE_COVERS_V12[0].css;
-    localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
-    me.profile_cover = css;
-    applyProfileCover();
-    closeModal();
-    try {
-        me = await api("PATCH", "/api/me", { profile_cover: css });
-        CacheStore.set("me", me);
-        applyProfileCover();
-    } catch {}
-}
-
-async function uploadCustomCoverV12(e) {
-    const f = e.target.files?.[0]; e.target.value = "";
-    if (!f) return;
-    if (!hasPremium()) { openPremiumModal(); return; }
-    try {
-        const comp = await compressImageFile(f, 1200, 0.85);
-        const fd = new FormData();
-        fd.append("file", comp, comp.name);
-        const up = await api("POST", "/api/upload/image", fd, true);
-        const css = `url("${up.url}") center / cover no-repeat`;
-        localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css);
-        me.profile_cover = css;
-        applyProfileCover();
-        closeModal();
-        me = await api("PATCH", "/api/me", { profile_cover: css });
-        CacheStore.set("me", me);
-        applyProfileCover();
-    } catch (err) {
-        alert("Ошибка загрузки фона: " + err.message);
-    }
-}
-
-const _origPaintMeV12 = paintMe;
-paintMe = function() {
-    _origPaintMeV12();
-    if (!me) return;
-    initCustomBdaySelects();
-    applyProfileCover();
-    const bdayVal = me.birthday || localStorage.getItem(CACHE_PREFIX + "bday_" + me.id) || "";
-    setCustomBdayValue(bdayVal);
-
-    const bdayLine = document.getElementById("prof-bday-line");
-    if (bdayLine) {
-        if (bdayVal) {
-            bdayLine.style.display = "block";
-            bdayLine.textContent = "🎂 День рождения: " + formatBirthdayRu(bdayVal);
-        } else {
-            bdayLine.style.display = "none";
-        }
-    }
-};
-
-saveProfile = async function() {
-    try {
-        const display_name = document.getElementById("edit-display").value.trim();
-        const username = document.getElementById("edit-username").value.trim();
-        const bio = document.getElementById("edit-bio")?.value.trim() || "";
-        const birthday = getCustomBdayValue();
-        localStorage.setItem(CACHE_PREFIX + "bio_" + me.id, bio);
-        localStorage.setItem(CACHE_PREFIX + "bday_" + me.id, birthday);
-        me = await api("PATCH", "/api/me", { display_name, username, bio, birthday });
-        CacheStore.set("me", me);
-        paintMe();
-        alert("Профиль сохранён");
-    } catch (err) {
-        alert(err.message);
-    }
-};
-/* ==================== iChat 1.3: РЕВОРК ПРОФИЛЯ КАК В TELEGRAM ==================== */
-applyProfileCover = function() {
-    if (!me) return;
-    const box = document.getElementById("tg-cover-box");
-    if (!box) return;
-    const cover = me.profile_cover || localStorage.getItem(CACHE_PREFIX + "cover_" + me.id) || PROFILE_COVERS_V12[0].css;
-    box.style.background = cover;
-    box.style.backgroundSize = "cover";
-    box.style.backgroundPosition = "center";
-};
-
-uploadCustomCoverV12 = async function(e) {
-    const f = e.target.files?.[0]; e.target.value = "";
-    if (!f) return;
-    if (!hasPremium()) { openPremiumModal(); return; }
-    try {
-        const comp = await compressImageFile(f, 960, 0.8);
-        const reader = new FileReader();
-        reader.onload = async () => {
-            const css = `url("${reader.result}") center / cover no-repeat`;
-            try { localStorage.setItem(CACHE_PREFIX + "cover_" + me.id, css); } catch {}
-            me.profile_cover = css;
-            applyProfileCover();
-            closeModal();
-            try {
-                me = await api("PATCH", "/api/me", { profile_cover: css });
-                CacheStore.set("me", me);
-                applyProfileCover();
-            } catch (err) {
-                alert("Не удалось сохранить фон в облаке: " + err.message);
-            }
-        };
-        reader.readAsDataURL(comp);
-    } catch (err) {
-        alert("Ошибка обработки фото: " + err.message);
-    }
-};
-
-copyMyPublicId = function() {
-    const idStr = String(getPublicId(me));
-    const el = document.getElementById("prof-id-line");
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(idStr).then(() => {
-            if (el) {
-                el.textContent = `${idStr} ✅ Скопировано`;
-                setTimeout(() => { el.textContent = `${idStr} 📋`; }, 1600);
-            }
-        });
-    } else {
-        prompt("Скопируйте ваш ID:", idStr);
-    }
-};
-
-const _origPaintMeV13 = paintMe;
-paintMe = function() {
-    _origPaintMeV13();
-    if (!me) return;
-    initCustomBdaySelects();
-    applyProfileCover();
-
-    const subEl = document.getElementById("prof-tag-sub");
-    if (subEl) subEl.textContent = "в сети";
-
-    const idEl = document.getElementById("prof-id-line");
-    if (idEl) idEl.textContent = `${getPublicId(me)} 📋`;
-
-    const unEl = document.getElementById("prof-un-val");
-    if (unEl) unEl.textContent = "@" + me.username;
-
-    const bioVal = me.bio || localStorage.getItem(CACHE_PREFIX + "bio_" + me.id) || "";
-    const bioRow = document.getElementById("prof-bio-row");
-    const bioText = document.getElementById("prof-bio-val");
-    if (bioRow && bioText) {
-        if (bioVal) { bioRow.style.display = "block"; bioText.textContent = bioVal; }
-        else bioRow.style.display = "none";
-    }
-
-    const bdayVal = me.birthday || localStorage.getItem(CACHE_PREFIX + "bday_" + me.id) || "";
-    setCustomBdayValue(bdayVal);
-    const bdayRow = document.getElementById("prof-bday-row");
-    const bdayLine = document.getElementById("prof-bday-line");
-    if (bdayRow && bdayLine) {
-        if (bdayVal) { bdayRow.style.display = "block"; bdayLine.textContent = "🎂 " + formatBirthdayRu(bdayVal); }
-        else bdayRow.style.display = "none";
-    }
-};
-/* ==================== iChat 1.5: ИСТОРИИ (STORIES 24Ч), ОПРОСЫ, ИЗБРАННОЕ, ПЕРЕСЫЛКА, ПОИСК, PIN И ИГРЫ ==================== */
-let storiesFeed = new Array();
-let storyViewerState = { userIdx: 0, itemIdx: 0, timer: null };
-
-async function loadStories() {
-    try {
-        storiesFeed = await api("GET", "/api/stories");
-        renderStoriesBar();
-    } catch {}
-}
-
-function renderStoriesBar() {
-    const bar = document.getElementById("stories-bar");
-    if (!bar || !me) return;
-    const myGroupIdx = storiesFeed.findIndex(g => g.user_id === me.id);
-    const myGroup = myGroupIdx !== -1 ? storiesFeed[myGroupIdx] : null;
-    const letter = me.display_name ? me.display_name.charAt(0).toUpperCase() : "U";
-
-    let html = `
-        <div class="story-node" onclick="${myGroup ? `openStoryViewer(${myGroupIdx})` : "openCreateStoryModal()"}">
-            <div class="story-ring ${myGroup ? (myGroup.has_unseen ? "" : "seen") : "add-mine"}">
-                <div class="ava">${me.avatar_url ? `<img src="${me.avatar_url}">` : letter}</div>
-                <span class="story-plus-badge" onclick="event.stopPropagation();openCreateStoryModal()" title="Добавить историю">+</span>
-            </div>
-            <span class="story-lbl">${myGroup ? "Моя история" : "Добавить"}</span>
-        </div>
-    `;
-
-    storiesFeed.forEach((g, idx) => {
-        if (g.user_id === me.id) return;
-        const gLet = g.display_name ? g.display_name.charAt(0).toUpperCase() : "U";
-        html += `
-            <div class="story-node" onclick="openStoryViewer(${idx})">
-                <div class="story-ring ${g.has_unseen ? "" : "seen"}">
-                    <div class="ava">${g.avatar_url ? `<img src="${g.avatar_url}">` : gLet}</div>
-                </div>
-                <span class="story-lbl">${g.display_name}</span>
-            </div>
-        `;
-    });
-    bar.innerHTML = html;
-}
-
-function openCreateStoryModal() {
-    showModalBox("📸 Новая история (на 24 часа)", "420px");
-    document.getElementById("modal-body").innerHTML = `
-        <div style="font-size:12.5px;color:var(--subtext)">Выберите фото для вашей истории — она будет видна всем вверху списка чатов 24 часа.</div>
-        <input id="story-file-inp" type="file" accept="image/*">
-        <input id="story-cap-inp" type="text" placeholder="Подпись к истории (необязательно)" maxlength="160">
-        <button type="button" class="btn-accent" onclick="submitNewStory()">Опубликовать историю</button>
-    `;
-}
-
-async function submitNewStory() {
-    const inp = document.getElementById("story-file-inp");
-    const rawFile = inp?.files?.[0];
-    if (!rawFile) { alert("Выберите изображение"); return; }
-    const caption = document.getElementById("story-cap-inp")?.value.trim() || "";
-    try {
-        const comp = await compressImageFile(rawFile, 1080, 0.84);
-        const fd = new FormData();
-        fd.append("file", comp, comp.name);
-        fd.append("caption", caption);
-        await api("POST", "/api/stories", fd, true);
-        closeModal();
-        await loadStories();
-    } catch (err) { alert(err.message); }
-}
-
-function openStoryViewer(userIdx, itemIdx = 0) {
-    const group = storiesFeed[userIdx];
-    if (!group || !group.items || !group.items.length) return;
-    storyViewerState.userIdx = userIdx;
-    storyViewerState.itemIdx = itemIdx;
-    renderStorySlide();
-}
-
-function renderStorySlide() {
-    clearTimeout(storyViewerState.timer);
-    const viewer = document.getElementById("story-viewer");
-    const group = storiesFeed[storyViewerState.userIdx];
-    if (!viewer || !group) return closeStoryViewer();
-    const item = group.items[storyViewerState.itemIdx];
-    if (!item) return closeStoryViewer();
-
-    item.viewed = true;
-    group.has_unseen = group.items.some(x => !x.viewed);
-    renderStoriesBar();
-    api("POST", `/api/stories/${item.id}/view`).catch(() => {});
-
-    const segsHtml = group.items.map((_, i) => `
-        <div class="story-prog-seg"><div class="story-prog-fill" style="width:${i < storyViewerState.itemIdx ? "100%" : (i === storyViewerState.itemIdx ? "100%" : "0%")};${i === storyViewerState.itemIdx ? "transition:width 5s linear" : ""}"></div></div>
-    `).join("");
-
-    const canDel = group.user_id === me.id || me.role === "admin";
-    const timeStr = new Date(item.created_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-
-    viewer.style.display = "flex";
-    viewer.innerHTML = `
-        <div class="story-viewer-card" onclick="nextStorySlide()">
-            <div class="story-prog-row">${segsHtml}</div>
-            <div class="story-head-row" onclick="event.stopPropagation()">
-                <div style="display:flex;align-items:center;gap:8px;cursor:pointer" onclick="closeStoryViewer();openUserProfileModal('${group.username}')">
-                    <div class="ava" style="width:34px;height:34px;font-size:14px">${group.avatar_url ? `<img src="${group.avatar_url}">` : group.display_name.charAt(0).toUpperCase()}</div>
-                    <div>
-                        <div style="font-size:13.5px;font-weight:800;color:#fff">${group.display_name}${renderBadgesHtml(group)}</div>
-                        <div style="font-size:11px;color:rgba(255,255,255,0.75)">${timeStr} • 👁️ ${item.views_count || 1}</div>
-                    </div>
-                </div>
-                <div style="display:flex;gap:6px">
-                    ${canDel ? `<button type="button" class="btn-ghost" style="color:#ff5c77;padding:4px 8px" onclick="deleteCurrentStory(${item.id})">🗑️</button>` : ""}
-                    <button type="button" class="btn-ghost" style="color:#fff;padding:4px 9px" onclick="closeStoryViewer()">✕</button>
-                </div>
-            </div>
-            <img class="story-media-img" src="${item.media_url}" alt="">
-            <div class="story-foot-box" onclick="event.stopPropagation()">
-                ${item.caption ? `<div style="font-size:14px;margin-bottom:8px">${item.caption}</div>` : ""}
-                ${group.user_id !== me.id ? `<button type="button" class="btn-accent small" onclick="closeStoryViewer();startDmDirectly('${group.username}')">💬 Ответить в ЛС</button>` : ""}
-            </div>
-        </div>
-    `;
-    storyViewerState.timer = setTimeout(nextStorySlide, 5000);
-}
-
-function nextStorySlide() {
-    const group = storiesFeed[storyViewerState.userIdx];
-    if (!group) return closeStoryViewer();
-    if (storyViewerState.itemIdx + 1 < group.items.length) {
-        storyViewerState.itemIdx++;
-        renderStorySlide();
-    } else if (storyViewerState.userIdx + 1 < storiesFeed.length) {
-        storyViewerState.userIdx++;
-        storyViewerState.itemIdx = 0;
-        renderStorySlide();
-    } else {
-        closeStoryViewer();
-    }
-}
-
-function closeStoryViewer() {
-    clearTimeout(storyViewerState.timer);
-    const v = document.getElementById("story-viewer");
-    if (v) v.style.display = "none";
-}
-
-async function deleteCurrentStory(storyId) {
-    if (!confirm("Удалить эту историю?")) return;
-    try {
-        await api("DELETE", `/api/stories/${storyId}`);
-        closeStoryViewer();
-        await loadStories();
-    } catch (err) { alert(err.message); }
-}
-/* --- Опросы (Polls) --- */
-const pollsCache = new Map();
-
-function openPollModal() {
-    if (!activeChatId) return;
-    showModalBox("📊 Создать опрос", "430px");
-    document.getElementById("modal-body").innerHTML = `
-        <input id="poll-q-inp" type="text" placeholder="Задайте вопрос..." maxlength="200">
-        <div id="poll-opts-box" style="display:flex;flex-direction:column;gap:6px">
-            <input class="poll-opt-inp" type="text" placeholder="Вариант 1" maxlength="80">
-            <input class="poll-opt-inp" type="text" placeholder="Вариант 2" maxlength="80">
-        </div>
-        <button type="button" class="btn-ghost" onclick="addPollOptionInput()">+ Добавить вариант</button>
-        <button type="button" class="btn-accent" onclick="submitNewPoll()">Отправить опрос</button>
-    `;
-}
-
-function addPollOptionInput() {
-    const box = document.getElementById("poll-opts-box");
-    if (!box || box.children.length >= 6) return;
-    const inp = document.createElement("input");
-    inp.className = "poll-opt-inp";
-    inp.type = "text";
-    inp.placeholder = `Вариант ${box.children.length + 1}`;
-    inp.maxLength = 80;
-    box.appendChild(inp);
-}
-
-async function submitNewPoll() {
-    const question = document.getElementById("poll-q-inp")?.value.trim();
-    const options = Array.from(document.querySelectorAll(".poll-opt-inp")).map(i => i.value.trim()).filter(Boolean);
-    if (!question || options.length < 2) { alert("Введите вопрос и минимум 2 варианта ответа"); return; }
-    try {
-        await api("POST", "/api/polls", { chat_id: activeChatId, question, options, is_anonymous: true });
-        closeModal();
-    } catch (err) { alert(err.message); }
-}
-
-function buildPollHtml(pollId) {
-    const st = pollsCache.get(pollId);
-    if (!st) {
-        api("GET", `/api/polls/${pollId}`).then(data => {
-            pollsCache.set(pollId, data);
-            const el = document.querySelector(`.poll-box[data-poll-id="${pollId}"]`);
-            if (el) el.outerHTML = buildPollHtml(pollId);
-        }).catch(() => {});
-        return `<div class="poll-box" data-poll-id="${pollId}"><div class="poll-q">📊 Загрузка опроса...</div></div>`;
-    }
-    const total = st.total || 0;
-    const optsHtml = st.options.map((opt, idx) => {
-        const cnt = st.counts[idx] || 0;
-        const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
-        const isVoted = st.my_vote === idx;
-        return `
-            <button type="button" class="poll-opt ${isVoted ? "voted" : ""}" onclick="voteInPoll(${pollId}, ${idx})">
-                <div class="poll-bar-fill" style="width:${st.my_vote !== null ? pct : 0}%"></div>
-                <span>${isVoted ? "✓ " : ""}${opt}</span>
-                <span>${st.my_vote !== null ? pct + "%" : ""}</span>
-            </button>
-        `;
-    }).join("");
-    return `
-        <div class="poll-box" data-poll-id="${pollId}">
-            <div class="poll-q">📊 ${st.question}</div>
-            ${optsHtml}
-            <div class="poll-sub">Анонимный опрос • Голосов: ${total}</div>
-        </div>
-    `;
-}
-
-async function voteInPoll(pollId, optionIdx) {
-    try {
-        const st = await api("POST", `/api/polls/${pollId}/vote`, { option_idx: optionIdx });
-        pollsCache.set(pollId, st);
-        const el = document.querySelector(`.poll-box[data-poll-id="${pollId}"]`);
-        if (el) el.outerHTML = buildPollHtml(pollId);
-    } catch (err) { alert(err.message); }
-}
-
-/* --- Избранное (Saved Messages) --- */
-async function openSavedMessagesChat() {
-    try {
-        const savedChat = await api("POST", "/api/chats/saved");
-        switchDock("chats");
-        await loadChats();
-        openChat(savedChat.id);
-    } catch (err) { alert(err.message); }
-}
-
-/* --- Пересылка сообщений (Forward) --- */
-function openForwardModal(msgId) {
-    const m = messages.find(x => x.id === msgId);
-    if (!m) return;
-    showModalBox("↪️ Переслать сообщение", "420px");
-    const body = document.getElementById("modal-body");
-    const targets = chats.filter(c => canPostInChat(c));
-    body.innerHTML = `
-        <button type="button" class="btn-accent small" onclick="forwardToSaved(${msgId})">🔖 В Избранное (Saved Messages)</button>
-        <div class="card-label" style="margin-top:6px">Выберите чат или канал</div>
-        <div style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto">
-            ${targets.map(c => `
-                <div class="chat-item" style="padding:8px 10px;border-radius:12px;background:var(--surface)" onclick="executeForward(${msgId}, ${c.id})">
-                    <div class="chat-name" style="font-size:14px">${c.title}</div>
-                </div>
-            `).join("")}
-        </div>
-    `;
-}
-
-async function forwardToSaved(msgId) {
-    try {
-        const saved = await api("POST", "/api/chats/saved");
-        await executeForward(msgId, saved.id);
-    } catch (err) { alert(err.message); }
-}
-
-async function executeForward(msgId, targetChatId) {
-    const m = messages.find(x => x.id === msgId);
-    if (!m) return;
-    const author = m.sender?.display_name || "Пользователь";
-    const fwdText = m.text && !m.text.startsWith("[")
-        ? `↪️ Переслано от ${author}:\n${m.text}`
-        : (m.text || `↪️ Переслано от ${author}`);
-    try {
-        await api("POST", `/api/chats/${targetChatId}/messages`, {
-            text: fwdText,
-            image_url: m.image_url || "",
-            reply_to_id: null
-        });
-        closeModal();
-        await loadChats();
-        openChat(targetChatId);
-    } catch (err) { alert(err.message); }
-}
-/* --- Поиск по переписке --- */
-function toggleChatSearch(forceState = null) {
-    const bar = document.getElementById("chat-search-bar");
-    const inp = document.getElementById("chat-search-inp");
-    if (!bar) return;
-    const next = forceState !== null ? forceState : (bar.style.display === "none");
-    bar.style.display = next ? "flex" : "none";
-    if (next && inp) { inp.value = ""; inp.focus(); }
-    else {
-        document.querySelectorAll(".msg-row").forEach(r => { r.style.display = "flex"; });
-        const cnt = document.getElementById("chat-search-count");
-        if (cnt) cnt.textContent = "";
-    }
-}
-
-function filterChatMessages() {
-    const q = (document.getElementById("chat-search-inp")?.value || "").trim().toLowerCase();
-    let matched = 0;
-    document.querySelectorAll(".msg-row").forEach(row => {
-        const txt = row.textContent.toLowerCase();
-        const ok = !q || txt.includes(q);
-        row.style.display = ok ? "flex" : "none";
-        if (ok && q) matched++;
-    });
-    const cnt = document.getElementById("chat-search-count");
-    if (cnt) cnt.textContent = q ? `Найдено: ${matched}` : "";
-}
-
-/* --- Анимированные мини-игры в чате (🎲 🎯 🏀 🎰) --- */
-const DICE_GAMES = {
-    "🎲": ["⚀ (1)", "⚁ (2)", "⚂ (3)", "⚃ (4)", "⚄ (5)", "⚅ (6)"],
-    "🎯": ["Мимо!", "Молоко (1)", "В цель (5)", "Яблочко! 🎯"],
-    "🏀": ["Промах!", "От кольца...", "Точный бросок! 🔥"],
-    "🎰": ["🍒🍋BAR", "7️⃣🍋7️⃣", "💎💎🍒", "7️⃣7️⃣7️⃣ ДЖЕКПОТ!"]
-};
-
-function renderDiceGameHtml(rawText, msgId) {
-    const emoji = rawText.trim();
-    const outcomes = DICE_GAMES[emoji];
-    if (!outcomes) return null;
-    const idx = Math.abs(Number(msgId || 1) * 7 + emoji.charCodeAt(0)) % outcomes.length;
-    return `<div class="dice-bubble">${emoji}</div><div class="dice-res-lbl">${outcomes[idx]}</div>`;
-}
-
-/* --- Код-пароль на вход (4-значный PIN App Lock) --- */
-let pinBuffer = "";
-
-function updatePinSettingsLabel() {
-    const lbl = document.getElementById("pin-status-lbl");
-    const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
-    if (lbl) lbl.textContent = saved ? "Код-пароль включён (4 цифры)" : "Код-пароль не установлен";
-}
-
-function setupAppPinCode() {
-    const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
-    if (saved) {
-        if (confirm("Отключить код-пароль на вход?")) {
-            localStorage.removeItem(CACHE_PREFIX + "app_pin");
-            updatePinSettingsLabel();
-        }
-        return;
-    }
-    const p = prompt("Придумайте код-пароль из 4 цифр:");
-    if (!p) return;
-    if (!/^\d{4}$/.test(p.trim())) { alert("Код должен состоять ровно из 4 цифр"); return; }
-    localStorage.setItem(CACHE_PREFIX + "app_pin", p.trim());
-    updatePinSettingsLabel();
-    alert("Код-пароль успешно установлен!");
-}
-
-function checkAppPinLock() {
-    const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
-    const screen = document.getElementById("pin-lock-screen");
-    if (saved && screen) {
-        pinBuffer = "";
-        updatePinDots();
-        screen.style.display = "flex";
-    }
-}
-
-function updatePinDots() {
-    document.querySelectorAll("#pin-dots .pin-dot").forEach((d, i) => d.classList.toggle("filled", i < pinBuffer.length));
-}
-
-function pressPinKey(digit) {
-    if (pinBuffer.length >= 4) return;
-    pinBuffer += digit;
-    updatePinDots();
-    if (pinBuffer.length === 4) {
-        const saved = localStorage.getItem(CACHE_PREFIX + "app_pin");
-        if (pinBuffer === saved) {
-            document.getElementById("pin-lock-screen").style.display = "none";
-            pinBuffer = "";
-        } else {
-            const hint = document.getElementById("pin-lock-hint");
-            if (hint) { hint.style.color = "var(--danger)"; hint.textContent = "Неверный PIN-код"; }
-            setTimeout(() => { pinBuffer = ""; updatePinDots(); }, 350);
-        }
-    }
-}
-
-function pressPinBack() {
-    pinBuffer = pinBuffer.slice(0, -1);
-    updatePinDots();
-}
-
-function resetPinForgot() {
-    if (confirm("Сбросить PIN-код? Потребуется заново войти в аккаунт по паролю.")) {
-        localStorage.removeItem(CACHE_PREFIX + "app_pin");
-        logout();
-    }
-}
-
-/* --- Интеграция опросов, мини-игр, пересылки, историй и PIN в приложение --- */
-const _origRenderMessagesV15 = renderMessages;
-renderMessages = function(scrollBottom = false) {
-    _origRenderMessagesV15(scrollBottom);
-    const list = document.getElementById("msg-list");
-    if (!list) return;
-
-    messages.forEach(m => {
-        if (m.deleted) return;
-        const row = list.querySelector(`.msg-row[data-mid="${m.id}"]`);
-        if (!row) return;
-        const bubble = row.querySelector(".bubble");
-
-        if (bubble && m.text) {
-            if (m.text.startsWith("[poll]")) {
-                const pollId = Number(m.text.slice(6).trim());
-                const div = Array.from(bubble.children).find(el => el.textContent.startsWith("[poll]"));
-                if (div) div.innerHTML = buildPollHtml(pollId);
-            } else if (DICE_GAMES[m.text.trim()]) {
-                const div = Array.from(bubble.children).find(el => el.textContent.trim() === m.text.trim());
-                if (div) div.innerHTML = renderDiceGameHtml(m.text, m.id);
-            }
-        }
-
-        const acts = row.querySelector(".msg-actions");
-        if (acts && !acts.querySelector(".fwd-act-btn")) {
-            const fwdBtn = document.createElement("button");
-            fwdBtn.className = "fwd-act-btn";
-            fwdBtn.textContent = "↪️ Переслать";
-            fwdBtn.onclick = () => openForwardModal(m.id);
-            acts.appendChild(fwdBtn);
-        }
-    });
-};
-
-const _origStartAppV15 = startApp;
-startApp = async function(fromCache = false) {
-    await _origStartAppV15(fromCache);
-    checkAppPinLock();
-    updatePinSettingsLabel();
-    loadStories();
-};
-
-const _origConnectWSV15 = connectWS;
-connectWS = function() {
-    _origConnectWSV15();
-    if (!ws || ws._v15Hooked) return;
-    ws._v15Hooked = true;
-    const prev = ws.onmessage;
-    ws.onmessage = async function(e) {
-        let ev = null;
-        try { ev = JSON.parse(e.data); } catch {}
-        if (ev?.type === "stories_updated") {
-            loadStories();
-            return;
-        }
-        if (ev?.type === "poll_updated" && ev.poll_id && ev.state) {
-            pollsCache.set(ev.poll_id, ev.state);
-            const el = document.querySelector(`.poll-box[data-poll-id="${ev.poll_id}"]`);
-            if (el) el.outerHTML = buildPollHtml(ev.poll_id);
-            return;
-        }
-        if (prev) await prev.call(this, e);
-    };
-};
-/* ==================== iOS TELEGRAM COMPOSER & SVG ADMIN PANEL ==================== */
-function toggleIosAttach() {
-    const sheet = document.getElementById("ios-attach-sheet");
-    if (!sheet) return;
-    sheet.style.display = sheet.style.display === "none" ? "flex" : "none";
-}
-
-function closeIosAttach() {
-    const sheet = document.getElementById("ios-attach-sheet");
-    if (sheet) sheet.style.display = "none";
-}
-
-function updateIosActionBtn() {
-    const inp = document.getElementById("msg-inp");
-    const hasText = Boolean((inp?.value || "").trim());
-    const hasFile = Boolean(attachFile);
-    const sendBtn = document.getElementById("send-btn");
-    const modeBtn = document.getElementById("media-mode-btn");
-    if (!sendBtn || !modeBtn) return;
-
-    if (hasText || hasFile || editMsg) {
-        sendBtn.style.display = "flex";
-        modeBtn.style.display = "none";
-    } else {
-        sendBtn.style.display = "none";
-        modeBtn.style.display = "flex";
-    }
-}
-
-function onIosComposerInput() {
-    sendTypingEvent();
-    updateIosActionBtn();
-}
-
-function toggleIosMediaTray() {
-    closeIosAttach();
-    const emoPop = document.getElementById("emoji-pop");
-    const stPop = document.getElementById("sticker-pop");
-    const isAnyOpen = (emoPop && emoPop.style.display !== "none") || (stPop && stPop.style.display !== "none");
-    if (isAnyOpen) {
-        if (emoPop) emoPop.style.display = "none";
-        if (stPop) stPop.style.display = "none";
-        return;
-    }
-    toggleEmojiPicker();
-    if (emoPop && !emoPop.querySelector(".ios-tray-tabs")) {
-        const tabs = document.createElement("div");
-        tabs.className = "ios-tray-tabs";
-        tabs.style.cssText = "grid-column:1/-1;display:flex;gap:6px;padding-bottom:6px;border-bottom:1px solid var(--border);margin-bottom:4px";
-        tabs.innerHTML = `
-            <button type="button" class="btn-accent small" style="flex:1" onclick="document.getElementById('sticker-pop').style.display='none';document.getElementById('emoji-pop').style.display='grid'">Эмодзи</button>
-            <button type="button" class="btn-ghost" style="flex:1" onclick="document.getElementById('emoji-pop').style.display='none';toggleStickerPicker()">Стикеры</button>
-        `;
-        emoPop.prepend(tabs);
-    }
-}
-
-const _origOnFileSelectIos = onFileSelect;
-onFileSelect = function(e) {
-    _origOnFileSelectIos(e);
-    updateIosActionBtn();
-};
-
-const _origClearAttachIos = clearAttach;
-clearAttach = function() {
-    _origClearAttachIos();
-    updateIosActionBtn();
-};
-
-const _origStartEditIos = startEdit;
-startEdit = function(m) {
-    _origStartEditIos(m);
-    updateIosActionBtn();
-};
-
-const _origCancelCtxIos = cancelCtx;
-cancelCtx = function() {
-    _origCancelCtxIos();
-    updateIosActionBtn();
-};
-
-const _origSendMessageIos = sendMessage;
-sendMessage = async function(e) {
-    e.preventDefault();
-    closeIosAttach();
-    if (attachFile && attachFile.type && attachFile.type.startsWith("video/")) {
-        const vidFile = attachFile;
-        const captionText = document.getElementById("msg-inp")?.value.trim() || "";
-        const chatId = activeChatId;
-        document.getElementById("msg-inp").value = "";
-        clearAttach();
-        cancelCtx();
-        updateIosActionBtn();
-        try {
-            const fd = new FormData();
-            fd.append("file", vidFile);
-            const up = await api("POST", "/api/upload/video", fd, true);
-            const msgPayload = captionText ? `[video]${up.url}\n${captionText}` : `[video]${up.url}`;
-            const realMsg = await api("POST", `/api/chats/${chatId}/messages`, {
-                text: msgPayload,
-                image_url: "",
-                reply_to_id: null
-            });
-            messages.push(realMsg);
-            CacheStore.saveChatMsgs(chatId, [realMsg]);
-            renderMessages(true);
-            loadChats();
-        } catch (err) {
-            alert("Ошибка отправки видео: " + err.message);
-        }
-        return;
-    }
-    await _origSendMessageIos(e);
-    updateIosActionBtn();
-};
-
-const _origRenderMessagesIosVideo = renderMessages;
-renderMessages = function(scrollBottom = false) {
-    _origRenderMessagesIosVideo(scrollBottom);
-    const list = document.getElementById("msg-list");
-    if (!list) return;
-    messages.forEach(m => {
-        if (m.deleted || !m.text || !m.text.startsWith("[video]")) return;
-        const row = list.querySelector(`.msg-row[data-mid="${m.id}"]`);
-        const bubble = row?.querySelector(".bubble");
-        if (!bubble) return;
-        const div = Array.from(bubble.children).find(el => el.textContent.startsWith("[video]"));
-        if (!div) return;
-        const lines = m.text.slice(7).split("\n");
-        const vUrl = lines[0].trim();
-        const cap = lines.slice(1).join("\n").trim();
-        div.innerHTML = `<video class="chat-video-msg" src="${vUrl}" controls playsinline preload="metadata"></video>${cap ? `<div>${cap}</div>` : ""}`;
-    });
-};
-
-document.addEventListener("click", e => {
-    const sheet = document.getElementById("ios-attach-sheet");
-    if (sheet && sheet.style.display !== "none" && !e.target.closest("#ios-attach-sheet") && !e.target.closest(".ios-clip-btn")) {
-        sheet.style.display = "none";
-    }
-});
-
-/* --- Админ-панель со строгими SVG-иконками --- */
-openAdminModal = function() {
-    showModalBox("Центр управления (Админ-панель)", "680px");
-    const isSuper = me?.username?.toLowerCase() === SUPER_ADMIN;
-    document.getElementById("modal-body").innerHTML = `
-        <div class="seg-tabs">
-            <button id="adm-t-users" class="active" onclick="switchAdmTab('users')">Пользователи</button>
-            <button id="adm-t-ips" onclick="switchAdmTab('ips')">Баны по IP</button>
-            ${isSuper ? `<button id="adm-t-promos" onclick="switchAdmTab('promos')">Промокоды</button>` : ""}
-        </div>
-        <div id="admin-content"></div>
-    `;
-    renderAdminUsers();
-};
-
-renderAdminUsers = async function() {
-    const box = document.getElementById("admin-content");
-    try {
-        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
-        const isSuperViewer = me.username?.toLowerCase() === SUPER_ADMIN;
-        const dotOn = `<svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#22c55e"/></svg>`;
-        const dotOff = `<svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#64748b"/></svg>`;
-
-        box.innerHTML = `
-            <div class="admin-stats">
-                <div class="admin-card"><b>${users.length}</b><span>Аккаунтов</span></div>
-                <div class="admin-card"><b>${users.filter(u => u.online).length}</b><span>В сети</span></div>
-                <div class="admin-card"><b>${users.filter(u => u.is_premium).length}</b><span>Premium</span></div>
-            </div>
-            <input type="text" placeholder="Поиск по нику..." value="${adminQuery}" oninput="adminQuery=this.value;clearTimeout(admSearchTimer);admSearchTimer=setTimeout(renderAdminUsers,300)">
-            ${users.map(u => {
-                const isTargetSuper = u.username?.toLowerCase() === SUPER_ADMIN;
-                return `
-                    <div class="admin-card">
-                        <div class="chat-top">
-                            <span><b>${u.display_name}</b> (@${u.username}) ${renderBadgesHtml(u)}</span>
-                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px">${u.online ? dotOn : dotOff} ${u.status}</span>
-                        </div>
-                        <div class="admin-btns">
-                            ${u.id !== me.id && !isTargetSuper ? `
-                                ${isSuperViewer ? `
-                                    <button class="btn-ghost" style="color:#fbbf24" onclick="admSetPremium(${u.id}, ${u.is_premium ? 0 : 30})">${u.is_premium ? "Снять Premium" : "Выдать Premium (30д)"}</button>
-                                    <button class="btn-ghost" onclick="admSetVerify(${u.id}, ${!u.verified})">${u.verified ? "Снять галочку" : "Выдать галочку"}</button>
-                                ` : ""}
-                                <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "frozen" ? "active" : "frozen"}')">${u.status === "frozen" ? "Разморозить" : "Заморозить"}</button>
-                                <button class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "banned" ? "active" : "banned"}')">${u.status === "banned" ? "Разбанить" : "Бан"}</button>
-                                ${isSuperViewer ? `<button class="btn-ghost" onclick="admSetRole(${u.id}, '${u.role === "admin" ? "user" : "admin"}')">${u.role === "admin" ? "Снять админа" : "Сделать админом"}</button>` : ""}
-                            ` : `${isTargetSuper ? "Главный администратор" : "Это вы"}`}
-                        </div>
-                    </div>
-                `;
-            }).join("")}
-        `;
-    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
-};
-/* ==================== ОБНОВЛЁННАЯ АДМИН-ПАНЕЛЬ И ПРОМОКОДЫ (SVG DASHBOARD) ==================== */
-const ADM_ICONS = {
-    users: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
-    shield: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
-    ticket: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>`,
-    crown: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
-    check: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"/></svg>`,
-    snow: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"/></svg>`,
-    ban: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>`,
-    copy: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
-    trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`
-};
-
-openAdminModal = function() {
-    showModalBox("Центр управления (Админ-панель)", "680px");
-    const isSuper = me?.username?.toLowerCase() === SUPER_ADMIN;
-    document.getElementById("modal-body").innerHTML = `
-        <div class="seg-tabs">
-            <button id="adm-t-users" class="active adm-svg-btn" style="justify-content:center" onclick="switchAdmTab('users')">${ADM_ICONS.users}<span>Пользователи</span></button>
-            <button id="adm-t-ips" class="adm-svg-btn" style="justify-content:center" onclick="switchAdmTab('ips')">${ADM_ICONS.shield}<span>Баны по IP</span></button>
-            ${isSuper ? `<button id="adm-t-promos" class="adm-svg-btn" style="justify-content:center" onclick="switchAdmTab('promos')">${ADM_ICONS.ticket}<span>Промокоды</span></button>` : ""}
-        </div>
-        <div id="admin-content"></div>
-    `;
-    renderAdminUsers();
-};
-
-renderAdminUsers = async function() {
-    const box = document.getElementById("admin-content");
-    try {
-        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(adminQuery));
-        const isSuperViewer = me.username?.toLowerCase() === SUPER_ADMIN;
-        const dotOn = `<svg width="9" height="9" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#22c55e"/></svg>`;
-        const dotOff = `<svg width="9" height="9" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#64748b"/></svg>`;
-
-        box.innerHTML = `
-            <div class="admin-stats">
-                <div class="admin-card"><b>${users.length}</b><span>Всего аккаунтов</span></div>
-                <div class="admin-card"><b>${users.filter(u => u.online).length}</b><span>Сейчас в сети</span></div>
-                <div class="admin-card"><b>${users.filter(u => u.is_premium).length}</b><span>С подпиской Premium</span></div>
-            </div>
-            <input type="text" placeholder="Поиск пользователя по @username или имени..." value="${adminQuery}" oninput="adminQuery=this.value;clearTimeout(admSearchTimer);admSearchTimer=setTimeout(renderAdminUsers,300)">
-            ${users.map(u => {
-                const isTargetSuper = u.username?.toLowerCase() === SUPER_ADMIN;
-                const letter = u.display_name ? u.display_name.charAt(0).toUpperCase() : "U";
-                return `
-                    <div class="admin-card">
-                        <div class="adm-user-row">
-                            <div class="adm-user-left">
-                                <div class="ava" style="width:38px;height:38px;font-size:15px">${u.avatar_url ? `<img src="${u.avatar_url}">` : letter}</div>
-                                <div style="min-width:0">
-                                    <div style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${u.display_name} ${renderBadgesHtml(u)}</div>
-                                    <div style="font-size:12px;color:var(--subtext)">@${u.username} • ID: ${u.public_id || u.id}</div>
-                                </div>
-                            </div>
-                            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:${u.status === "banned" ? "var(--danger)" : (u.online ? "var(--ok)" : "var(--subtext)")}">
-                                ${u.online ? dotOn : dotOff} ${u.status === "active" ? (u.online ? "В сети" : "Офлайн") : u.status}
-                            </span>
-                        </div>
-                        <div class="admin-btns">
-                            ${u.id !== me.id && !isTargetSuper ? `
-                                ${isSuperViewer ? `
-                                    <button class="btn-ghost adm-svg-btn" style="color:#fbbf24" onclick="admSetPremium(${u.id}, ${u.is_premium ? 0 : 30})">${ADM_ICONS.crown}<span>${u.is_premium ? "Снять Premium" : "Выдать Premium (30д)"}</span></button>
-                                    <button class="btn-ghost adm-svg-btn" onclick="admSetVerify(${u.id}, ${!u.verified})">${ADM_ICONS.check}<span>${u.verified ? "Снять галочку" : "Галочка"}</span></button>
-                                ` : ""}
-                                <button class="btn-ghost adm-svg-btn" onclick="admSetStatus(${u.id}, '${u.status === "frozen" ? "active" : "frozen"}')">${ADM_ICONS.snow}<span>${u.status === "frozen" ? "Разморозить" : "Заморозить"}</span></button>
-                                <button class="btn-ghost adm-svg-btn" style="color:var(--danger)" onclick="admSetStatus(${u.id}, '${u.status === "banned" ? "active" : "banned"}')">${ADM_ICONS.ban}<span>${u.status === "banned" ? "Разбанить" : "Бан"}</span></button>
-                                ${isSuperViewer ? `<button class="btn-ghost adm-svg-btn" onclick="admSetRole(${u.id}, '${u.role === "admin" ? "user" : "admin"}')">${ADM_ICONS.shield}<span>${u.role === "admin" ? "Снять админа" : "Сделать админом"}</span></button>` : ""}
-                            ` : `<span style="font-size:12px;color:var(--subtext)">${isTargetSuper ? "Создатель iChat" : "Ваш аккаунт"}</span>`}
-                        </div>
-                    </div>
-                `;
-            }).join("")}
-        `;
-    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
-};
-renderAdminIps = async function() {
-    const box = document.getElementById("admin-content");
-    const ips = await api("GET", "/api/admin/ips");
-    box.innerHTML = `
-        <div class="admin-card adm-promo-form">
-            <div class="card-label">Заблокировать IP-адрес</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-                <input id="ban-ip-val" placeholder="Например: 185.185.149.154" style="flex:1;min-width:150px">
-                <input id="ban-ip-why" placeholder="Причина блокировки" style="flex:1;min-width:150px">
-                <button class="btn-accent small adm-svg-btn" onclick="admBanIp()">${ADM_ICONS.ban}<span>Забанить IP</span></button>
-            </div>
-        </div>
-        ${ips.length ? ips.map(x => `
-            <div class="admin-card">
-                <div class="chat-top">
-                    <b>${x.ip}</b>
-                    <button class="btn-ghost adm-svg-btn" onclick="admUnbanIp('${x.ip}')">${ADM_ICONS.trash}<span>Разблокировать</span></button>
-                </div>
-                <div style="font-size:12px;color:var(--subtext)">${x.reason || "Причина не указана"}</div>
-            </div>
-        `).join("") : `<div class="empty-hint">Заблокированных IP-адресов пока нет</div>`}
-    `;
-};
-
-function generateRandomPromoCode() {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    let res = "ICHAT";
-    for (let i = 0; i < 5; i++) res += chars[Math.floor(Math.random() * chars.length)];
-    const inp = document.getElementById("new-promo-code");
-    if (inp) inp.value = res;
-}
-
-renderAdminPromos = async function() {
-    const box = document.getElementById("admin-content");
-    const promos = await api("GET", "/api/admin/promos");
-    box.innerHTML = `
-        <div class="admin-card adm-promo-form">
-            <div style="display:flex;justify-content:space-between;align-items:center">
-                <span class="card-label" style="margin:0">Создать промокод на iChat Premium</span>
-                <button type="button" class="adm-preset-chip" onclick="generateRandomPromoCode()">Сгенерировать код</button>
-            </div>
-            <div class="adm-promo-grid">
-                <div class="adm-field-box">
-                    <label>Код промокода</label>
-                    <input id="new-promo-code" placeholder="RELEASE15" style="text-transform:uppercase;font-weight:700">
-                </div>
-                <div class="adm-field-box">
-                    <label>Срок (дней)</label>
-                    <input id="new-promo-days" type="number" min="1" value="30">
-                </div>
-                <div class="adm-field-box">
-                    <label>Активаций (чел.)</label>
-                    <input id="new-promo-uses" type="number" min="1" value="1">
-                </div>
-            </div>
-            <div class="adm-presets-row">
-                <span style="font-size:11.5px;color:var(--subtext)">Быстрый срок:</span>
-                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='7'">7 дней</button>
-                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='30'">30 дней</button>
-                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='90'">90 дней</button>
-                <button type="button" class="adm-preset-chip" onclick="document.getElementById('new-promo-days').value='36500'">Навсегда</button>
-            </div>
-            <button type="button" class="btn-accent adm-svg-btn" style="justify-content:center" onclick="admCreatePromo()">${ADM_ICONS.ticket}<span>Создать промокод</span></button>
-        </div>
-
-        <div class="card-label" style="margin-top:4px">Активные промокоды (${promos.length})</div>
-        ${promos.length ? promos.map(p => `
-            <div class="admin-card">
-                <div class="chat-top">
-                    <div style="display:flex;align-items:center;gap:8px">
-                        <b style="font-size:15px;letter-spacing:0.6px;color:var(--accent)">${p.code}</b>
-                        <button type="button" class="btn-ghost adm-svg-btn" style="padding:3px 8px;font-size:11px" onclick="navigator.clipboard?.writeText('${p.code}');this.textContent='Скопировано'">${ADM_ICONS.copy}<span>Копировать</span></button>
-                    </div>
-                    <button type="button" class="btn-ghost adm-svg-btn" style="color:var(--danger)" onclick="admDeletePromo('${p.code}')">${ADM_ICONS.trash}<span>Удалить</span></button>
-                </div>
-                <div style="font-size:12.5px;color:var(--subtext)">
-                    Даёт подписку на <b>${p.days >= 36500 ? "навсегда" : p.days + " дн."}</b> • Осталось активаций: <b>${p.uses_left}</b> (1 на IP и аккаунт)
-                </div>
-            </div>
-        `).join("") : `<div class="empty-hint">Активных промокодов пока нет</div>`}
-    `;
-};
-/* ==================== iChat 3.0: ЛОКАЛЬНЫЙ ИИ-АГЕНТ, СЛУЖБА ПОДДЕРЖКИ И ЧЕРНОВИКИ ==================== */
-const SVG_AI_BOT = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><circle cx="12" cy="5" r="2"/><path d="M12 7v4"/><line x1="8" y1="16" x2="8" y2="16"/><line x1="16" y1="16" x2="16" y2="16"/></svg>`;
-const SVG_HEADSET = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>`;
-
-function getLocalAiHistory() {
-    if (!me) return new Array();
-    return CacheStore.get("local_ai_chat_" + me.id, new Array());
-}
-
-function saveLocalAiHistory(list) {
-    if (!me) return;
-    CacheStore.set("local_ai_chat_" + me.id, list.slice(-50));
-}
-
-function openLocalAiChatModal() {
-    showModalBox("iChat AI — Персональный ИИ-агент", "500px");
-    renderLocalAiModalBody();
-}
-
-function renderLocalAiModalBody() {
-    const body = document.getElementById("modal-body");
-    if (!body) return;
-    const hist = getLocalAiHistory();
-    body.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center">
-            <span style="font-size:12px;color:var(--subtext)">Локальный чат • История хранится только на вашем устройстве</span>
-            <button type="button" class="btn-ghost" style="font-size:11px;padding:3px 8px" onclick="clearLocalAiHistory()">Очистить</button>
-        </div>
-        <div id="local-ai-feed" style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;padding:8px;background:var(--surface);border-radius:14px;border:1px solid var(--border)">
-            <div class="support-msg-item ai">Привет, <b>${me?.display_name || "друг"}</b>! Я твой персональный ИИ-агент <b>iChat AI</b>. Спроси меня о чём угодно или попроси написать текст.</div>
-            ${hist.map(m => `<div class="support-msg-item ${m.role === "user" ? "user" : "ai"}">${m.content.replace(/\n/g, "<br>")}</div>`).join("")}
-        </div>
-        <form onsubmit="sendLocalAiPrompt(event)" style="display:flex;gap:8px">
-            <input id="local-ai-inp" type="text" placeholder="Напишите запрос ИИ-агенту..." autocomplete="off" style="flex:1">
-            <button type="submit" id="local-ai-send" class="btn-accent small">Отправить</button>
-        </form>
-    `;
-    const feed = document.getElementById("local-ai-feed");
-    if (feed) feed.scrollTop = feed.scrollHeight;
-}
-
-function clearLocalAiHistory() {
-    saveLocalAiHistory(new Array());
-    renderLocalAiModalBody();
-}
-
-async function sendLocalAiPrompt(e) {
-    e.preventDefault();
-    const inp = document.getElementById("local-ai-inp");
-    const btn = document.getElementById("local-ai-send");
-    const text = (inp?.value || "").trim();
-    if (!text) return;
-    inp.value = "";
-    if (btn) btn.disabled = true;
-
-    const hist = getLocalAiHistory();
-    hist.push({ role: "user", content: text });
-    saveLocalAiHistory(hist);
-    renderLocalAiModalBody();
-
-    try {
-        const res = await api("POST", "/api/ai/chat", { prompt: text, history: hist.slice(-8) });
-        hist.push({ role: "assistant", content: res.reply });
-        saveLocalAiHistory(hist);
-        renderLocalAiModalBody();
-    } catch (err) {
-        hist.push({ role: "assistant", content: "Ошибка связи с ИИ: " + err.message });
-        saveLocalAiHistory(hist);
-        renderLocalAiModalBody();
-    }
-}
-
-/* --- Авточерновики (Drafts) и Закрепление чатов сверху --- */
-function getPinnedChatIds() {
-    if (!me) return new Array();
-    return CacheStore.get("pinned_chats_" + me.id, new Array());
-}
-
-function togglePinChatLocal(chatId, e) {
-    if (e) e.stopPropagation();
-    let list = getPinnedChatIds();
-    if (list.includes(chatId)) list = list.filter(id => id !== chatId);
-    else list.unshift(chatId);
-    CacheStore.set("pinned_chats_" + me.id, list);
-    renderChatList();
-}
-
-const _origOpenChatV30 = openChat;
-openChat = async function(chatId) {
-    const prevId = activeChatId;
-    const prevText = document.getElementById("msg-inp")?.value || "";
-    if (prevId && me) {
-        if (prevText.trim()) localStorage.setItem(CACHE_PREFIX + "draft_" + me.id + "_" + prevId, prevText);
-        else localStorage.removeItem(CACHE_PREFIX + "draft_" + me.id + "_" + prevId);
-    }
-    await _origOpenChatV30(chatId);
-    const savedDraft = me ? (localStorage.getItem(CACHE_PREFIX + "draft_" + me.id + "_" + chatId) || "") : "";
-    const inp = document.getElementById("msg-inp");
-    if (inp) {
-        inp.value = savedDraft;
-        if (typeof updateIosActionBtn === "function") updateIosActionBtn();
-    }
-    renderChatList();
-};
-
-const _origRenderChatListV30 = renderChatList;
-renderChatList = function() {
-    const pinnedIds = getPinnedChatIds();
-    chats.sort((a, b) => {
-        const pa = pinnedIds.includes(a.id) ? 1 : 0;
-        const pb = pinnedIds.includes(b.id) ? 1 : 0;
-        if (pa !== pb) return pb - pa;
-        return 0;
-    });
-    _origRenderChatListV30();
-
+function renderChatList() {
     const list = document.getElementById("chat-list");
     if (!list || !me) return;
 
+    const q = (document.getElementById("search-input")?.value || "").trim().toLowerCase();
+    let totalUnread = 0;
+    chats.forEach(c => totalUnread += (c.unread_count || 0));
+    const badge = document.getElementById("dock-badge");
+    if (badge) {
+        badge.style.display = totalUnread > 0 ? "flex" : "none";
+        badge.textContent = totalUnread > 99 ? "99+" : String(totalUnread);
+    }
+
+    const filtered = chats.filter(c => {
+        if (activeChatFolder === "channel" && !c.is_channel && c.type !== "global") return false;
+        if (activeChatFolder === "dm" && c.type !== "dm") return false;
+        if (activeChatFolder === "group" && (c.type !== "group" || c.is_channel)) return false;
+        if (activeChatFolder === "unread" && !(c.unread_count > 0)) return false;
+        if (q) {
+            const hay = `${c.title || ""} ${c.username || ""} ${c.peer_username || ""}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    list.innerHTML = filtered.map(c => {
+        const isActive = c.id === activeChatId;
+        const unread = c.unread_count || 0;
+        const lastTxt = c.last_message_text || "Нет сообщений";
+        const preview = lastTxt.startsWith("[poll]") ? "📊 Опрос"
+            : lastTxt.startsWith("[voice]") ? "🎤 Голосовое сообщение"
+            : lastTxt.startsWith("[round]") ? "📹 Видеокружочек"
+            : lastTxt.startsWith("[sticker]") ? "✨ Стикер"
+            : lastTxt;
+        return `
+            <div class="chat-item ${isActive ? "active" : ""}" data-cid="${c.id}" onclick="openChat(${c.id})">
+                ${renderAvaHtml(c)}
+                <div class="chat-body">
+                    <div class="chat-top">
+                        <span class="chat-name">${escHtml(c.title || "Чат")} ${c.type === "global" ? VERIFIED_SVG : ""}</span>
+                        <span class="chat-time">${formatTime(c.last_message_at)}</span>
+                    </div>
+                    <div class="chat-bottom">
+                        <span class="chat-sub">${escHtml(preview)}</span>
+                        ${unread > 0 ? `<span class="unread-badge">${unread}</span>` : ""}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    // Закреплённый локальный ИИ-агент сверху списка
     const hist = getLocalAiHistory();
     const lastAiMsg = hist.length ? hist[hist.length - 1].content.slice(0, 42) : "Персональный помощник 24/7";
     const aiCard = document.createElement("div");
@@ -3493,43 +1041,1400 @@ renderChatList = function() {
                 <span style="font-weight:800;font-size:14.5px">iChat AI</span>
                 <span class="ai-bot-badge">AI Агент</span>
             </div>
-            <div style="font-size:12.5px;color:var(--subtext);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">${lastAiMsg}</div>
+            <div style="font-size:12.5px;color:var(--subtext);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px">${escHtml(lastAiMsg)}</div>
         </div>
     `;
     list.prepend(aiCard);
+}
 
-    chats.forEach(c => {
-        const item = list.querySelector(`.chat-item[data-cid="${c.id}"]`);
-        if (!item) return;
-        const draft = localStorage.getItem(CACHE_PREFIX + "draft_" + me.id + "_" + c.id);
-        const sub = item.querySelector(".chat-sub");
-        if (draft && sub && c.id !== activeChatId) {
-            sub.innerHTML = `<span class="draft-prefix">Черновик:</span> ${draft}`;
+function onSearch() {
+    renderChatList();
+}
+
+async function openSavedMessagesChat() {
+    try {
+        const chat = await api("POST", "/api/chats/saved");
+        await loadChats();
+        openChat(chat.id);
+    } catch (err) { alert(err.message); }
+}
+/* ==================== Окно чата, Сообщения и Реакции (Часть 9/20) ==================== */
+async function openChat(chatId) {
+    activeChatId = chatId;
+    cancelCtx();
+    clearAttach();
+    closeIosMediaTray();
+    closeIosAttach();
+
+    document.getElementById("empty-pane").style.display = "none";
+    document.getElementById("conv-pane").style.display = "flex";
+    document.querySelector(".tg-shell")?.classList.add("chat-open");
+
+    try {
+        activeChatObj = await api("GET", `/api/chats/${chatId}`);
+        const ava = document.getElementById("chat-ava");
+        if (ava) {
+            const letter = escHtml((activeChatObj.title || "C").charAt(0).toUpperCase());
+            ava.innerHTML = activeChatObj.avatar_url ? `<img src="${escHtml(activeChatObj.avatar_url)}" alt="" onerror="this.remove()">${letter}` : letter;
         }
-    });
-};
-/* --- Служба поддержки iChat (ИИ-агент поддержки + вызов оператора) --- */
+        document.getElementById("chat-title").innerHTML = `${escHtml(activeChatObj.title || "Чат")} ${activeChatObj.type === "global" ? VERIFIED_SVG : ""}`;
+        updateChatHeaderSub();
+
+        const isReadonlyChannel = (activeChatObj.is_channel || activeChatObj.type === "global")
+            && !(isAdminUser() || activeChatObj.member_role === "owner" || activeChatObj.member_role === "admin");
+        document.getElementById("channel-readonly-bar").style.display = isReadonlyChannel ? "block" : "none";
+        document.getElementById("composer").style.display = isReadonlyChannel ? "none" : "flex";
+        document.getElementById("frozen-banner").style.display = me?.status === "frozen" ? "block" : "none";
+
+        const hist = await api("GET", `/api/chats/${chatId}/messages?limit=50`);
+        messages = hist.messages || [];
+        hasMore = Boolean(hist.has_more);
+        peerLastReadId = hist.peer_last_read_id || 0;
+        document.getElementById("load-more-btn").style.display = hasMore ? "block" : "none";
+
+        updatePinnedBar();
+        renderMessages(true);
+        renderChatList();
+
+        if (messages.length) {
+            await markChatRead(chatId, messages[messages.length - 1].id);
+        }
+    } catch (err) { alert(err.message); }
+}
+
+function closeChat() {
+    activeChatId = null;
+    activeChatObj = null;
+    document.querySelector(".tg-shell")?.classList.remove("chat-open");
+    document.getElementById("conv-pane").style.display = "none";
+    document.getElementById("empty-pane").style.display = "flex";
+    renderChatList();
+}
+
+function updateChatHeaderSub() {
+    const sub = document.getElementById("chat-sub");
+    if (!sub || !activeChatObj) return;
+    const now = Date.now();
+    const typingUsers = Array.from(typingMap.entries()).filter(([, exp]) => exp > now);
+    if (typingUsers.length) {
+        sub.textContent = "печатает...";
+        sub.style.color = "var(--accent)";
+        return;
+    }
+    sub.style.color = "";
+    if (activeChatObj.type === "dm") {
+        const peer = (activeChatObj.members || []).find(m => m.id !== me.id);
+        sub.textContent = peer?.online ? "в сети" : "был(а) недавно";
+    } else {
+        sub.textContent = `${activeChatObj.member_count || 1} участн., ${activeChatObj.online_count || 1} в сети`;
+    }
+}
+
+async function markChatRead(chatId, messageId) {
+    try {
+        await api("POST", `/api/chats/${chatId}/read`, { message_id: messageId });
+        const c = chats.find(x => x.id === chatId);
+        if (c) { c.unread_count = 0; renderChatList(); }
+    } catch {}
+}
+
+async function loadOlder() {
+    if (!activeChatId || !messages.length) return;
+    const firstId = messages[0].id;
+    try {
+        const hist = await api("GET", `/api/chats/${activeChatId}/messages?before=${firstId}&limit=50`);
+        messages = [...(hist.messages || []), ...messages];
+        hasMore = Boolean(hist.has_more);
+        document.getElementById("load-more-btn").style.display = hasMore ? "block" : "none";
+        renderMessages(false);
+    } catch {}
+}
+
+function renderMessages(scrollBottom = true) {
+    const box = document.getElementById("msg-list");
+    if (!box) return;
+    const searchQ = (document.getElementById("chat-search-inp")?.value || "").trim().toLowerCase();
+    const list = searchQ ? messages.filter(m => (m.text || "").toLowerCase().includes(searchQ)) : messages;
+    const countEl = document.getElementById("chat-search-count");
+    if (countEl) countEl.textContent = searchQ ? `Найдено: ${list.length}` : "";
+
+    box.innerHTML = list.map(m => {
+        if (m.deleted_at) {
+            return `<div class="msg-row ${m.sender?.id === me.id ? "mine" : ""}" id="msg-${m.id}"><div class="msg-bubble deleted">Сообщение удалено</div></div>`;
+        }
+        const isMine = m.sender?.id === me.id;
+        const txt = m.text || "";
+        let contentHtml = "";
+
+        if (txt.startsWith("[poll]")) {
+            const pollId = Number(txt.replace("[poll]", "").trim());
+            contentHtml = `<div id="poll-widget-${pollId}" class="poll-card">Загрузка опроса...</div>`;
+            setTimeout(() => loadAndRenderPoll(pollId), 10);
+        } else if (txt.startsWith("[voice]")) {
+            const url = txt.replace("[voice]", "").trim();
+            contentHtml = `<audio controls src="${escHtml(url)}" style="max-width:240px;height:36px"></audio>`;
+        } else if (txt.startsWith("[round]")) {
+            const url = txt.replace("[round]", "").trim();
+            contentHtml = `<video class="round-video-msg" src="${escHtml(url)}" playsinline loop onclick="this.paused?this.play():this.pause()"></video>`;
+        } else if (txt.startsWith("[sticker]")) {
+            const url = txt.replace("[sticker]", "").trim();
+            contentHtml = `<img src="${escHtml(url)}" class="sticker-msg-img" alt="Стикер">`;
+        } else {
+            contentHtml = `<div class="msg-text">${escHtml(txt).replace(/\n/g, "<br>")}</div>`;
+        }
+
+        const imgHtml = m.image_url ? `<img src="${escHtml(m.image_url)}" class="msg-img" onclick="openLightbox('${escHtml(m.image_url)}')" alt="">` : "";
+        const replyHtml = m.reply_to ? `<div class="msg-reply-box" onclick="scrollToMsg(${m.reply_to.id})"><b>${escHtml(m.reply_to.sender_name || "Ответ")}</b>: ${escHtml((m.reply_to.text || "Медиа").slice(0, 60))}</div>` : "";
+        const reactions = m._reactions || {};
+        const reactHtml = Object.keys(reactions).length ? `<div class="msg-reactions">${Object.entries(reactions).map(([em, cnt]) => `
+            <button type="button" class="react-pill ${m._my_reaction === em ? "active" : ""}" onclick="toggleReaction(${m.id}, '${em}')">${em} ${cnt}</button>
+        `).join("")}</div>` : "";
+
+        const ticks = isMine ? (m.id <= peerLastReadId ? "✓✓" : "✓") : "";
+
+        return `
+            <div class="msg-row ${isMine ? "mine" : ""}" id="msg-${m.id}">
+                ${!isMine && activeChatObj?.type !== "dm" ? `<div onclick="openUserProfileModal('${escHtml(m.sender?.username || "")}')" style="cursor:pointer">${renderAvaHtml(m.sender, "sm")}</div>` : ""}
+                <div class="msg-bubble">
+                    ${!isMine && activeChatObj?.type !== "dm" ? `<div class="msg-author" onclick="openUserProfileModal('${escHtml(m.sender?.username || "")}')"><span class="${getGradClass(m.sender)}">${escHtml(m.sender?.display_name || "User")}</span> ${renderBadgesHtml(m.sender)}</div>` : ""}
+                    ${replyHtml}
+                    ${imgHtml}
+                    ${contentHtml}
+                    ${reactHtml}
+                    <div class="msg-meta">
+                        <div class="msg-quick-acts">
+                            <button type="button" title="Реакция" onclick="openReactionPicker(${m.id})">😊</button>
+                            <button type="button" title="Ответить" onclick="setReplyTo(${m.id})">↩️</button>
+                            <button type="button" title="Переслать" onclick="openForwardModal(${m.id})">↪️</button>
+                            <button type="button" title="Закрепить" onclick="pinMsgInChat(${m.id})">📌</button>
+                            ${isMine && !txt.startsWith("[") ? `<button type="button" title="Изменить" onclick="startEditMsg(${m.id})">✏️</button>` : ""}
+                            ${isMine || isAdminUser() ? `<button type="button" title="Удалить" onclick="deleteMsg(${m.id})">🗑️</button>` : ""}
+                        </div>
+                        <span>${m.edited_at ? "изм. " : ""}${formatTime(m.created_at)} ${ticks}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    if (scrollBottom) {
+        const sc = document.getElementById("msg-scroll");
+        if (sc) sc.scrollTop = sc.scrollHeight;
+    }
+}
+
+function scrollToMsg(id) {
+    const el = document.getElementById("msg-" + id);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+/* ==================== Отправка, Пикер эмодзи/стикеров и ГС/Кружочки (Часть 10/20) ==================== */
+function onIosComposerInput() {
+    sendTypingWs();
+    const inp = document.getElementById("msg-inp");
+    const hasText = Boolean((inp?.value || "").trim()) || Boolean(attachFile);
+    document.getElementById("send-btn").style.display = hasText ? "flex" : "none";
+    document.getElementById("media-mode-btn").style.display = hasText ? "none" : "flex";
+}
+
+function setReplyTo(msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    editMsg = null;
+    replyTo = m;
+    document.getElementById("ctx-bar").style.display = "flex";
+    document.getElementById("ctx-text").textContent = `Ответ ${m.sender?.display_name || ""}: ${(m.text || "Медиа").slice(0, 50)}`;
+    document.getElementById("msg-inp").focus();
+}
+
+function startEditMsg(msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    replyTo = null;
+    editMsg = m;
+    document.getElementById("ctx-bar").style.display = "flex";
+    document.getElementById("ctx-text").textContent = "Редактирование сообщения";
+    const inp = document.getElementById("msg-inp");
+    inp.value = m.text || "";
+    inp.focus();
+    onIosComposerInput();
+}
+
+function cancelCtx() {
+    replyTo = null;
+    editMsg = null;
+    document.getElementById("ctx-bar").style.display = "none";
+}
+
+function onFileSelect(e) {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    attachFile = f;
+    document.getElementById("attach-bar").style.display = "flex";
+    document.getElementById("attach-name").textContent = `Файл: ${f.name}`;
+    onIosComposerInput();
+}
+
+function handlePasteImage(e) {
+    if (!activeChatId) return;
+    const item = Array.from(e.clipboardData?.items || []).find(i => i.type.startsWith("image/"));
+    if (!item) return;
+    const file = item.getAsFile();
+    if (file) {
+        attachFile = file;
+        document.getElementById("attach-bar").style.display = "flex";
+        document.getElementById("attach-name").textContent = "Изображение из буфера обмена";
+        onIosComposerInput();
+    }
+}
+
+function clearAttach() {
+    attachFile = null;
+    document.getElementById("attach-bar").style.display = "none";
+    onIosComposerInput();
+}
+
+async function sendMessage(e) {
+    if (e) e.preventDefault();
+    if (!activeChatId) return;
+    const inp = document.getElementById("msg-inp");
+    const text = (inp.value || "").trim();
+
+    try {
+        if (editMsg) {
+            if (!text) return;
+            await api("PATCH", `/api/messages/${editMsg.id}`, { text });
+            inp.value = "";
+            cancelCtx();
+            onIosComposerInput();
+            return;
+        }
+
+        let imageUrl = "", finalText = text;
+        if (attachFile) {
+            const fd = new FormData();
+            fd.append("file", attachFile);
+            if (attachFile.type.startsWith("video/")) {
+                const up = await api("POST", "/api/upload/video", fd, true);
+                finalText = (text ? text + "\n" : "") + up.url;
+            } else {
+                const up = await api("POST", "/api/upload/image", fd, true);
+                imageUrl = up.url;
+            }
+        }
+        if (!finalText && !imageUrl) return;
+
+        inp.value = "";
+        const replyId = replyTo?.id || null;
+        cancelCtx();
+        clearAttach();
+        onIosComposerInput();
+
+        await api("POST", `/api/chats/${activeChatId}/messages`, {
+            text: finalText,
+            image_url: imageUrl,
+            reply_to_id: replyId
+        });
+    } catch (err) { alert(err.message); }
+}
+
+async function deleteMsg(msgId) {
+    if (!confirm("Удалить сообщение?")) return;
+    try { await api("DELETE", `/api/messages/${msgId}`); }
+    catch (err) { alert(err.message); }
+}
+
+function openReactionPicker(msgId) {
+    showModalBox("Выберите реакцию", "360px");
+    const list = hasPremium() ? [...BASE_REACTIONS, ...PREM_REACTIONS] : BASE_REACTIONS;
+    document.getElementById("modal-body").innerHTML = `
+        <div class="emoji-grid">${list.map(em => `<button type="button" onclick="toggleReaction(${msgId}, '${em}');closeModal()">${em}</button>`).join("")}</div>
+    `;
+}
+
+async function toggleReaction(msgId, emoji) {
+    try {
+        const res = await api("POST", `/api/messages/${msgId}/react`, { emoji });
+        const m = messages.find(x => x.id === msgId);
+        if (m) { m._reactions = res.reactions; m._my_reaction = res.my_reaction; renderMessages(false); }
+    } catch (err) { alert(err.message); }
+}
+
+/* --- Пикер эмодзи и личных стикеров (ровная сетка) --- */
+function initMediaPickers() {
+    renderMediaTrayContent();
+}
+
+function toggleIosMediaTray() {
+    const pop = document.getElementById("emoji-pop");
+    if (!pop) return;
+    const isOpen = pop.style.display !== "none";
+    closeIosAttach();
+    pop.style.display = isOpen ? "none" : "flex";
+    if (!isOpen) renderMediaTrayContent();
+}
+
+function closeIosMediaTray() {
+    const pop = document.getElementById("emoji-pop");
+    if (pop) pop.style.display = "none";
+}
+
+function switchMediaTrayTab(tab) {
+    pickerTab = tab;
+    renderMediaTrayContent();
+}
+
+function renderMediaTrayContent() {
+    const pop = document.getElementById("emoji-pop");
+    if (!pop) return;
+    const tabsHtml = `
+        <div class="media-tray-tabs">
+            <button type="button" class="btn-ghost ${pickerTab === "emoji" ? "active" : ""}" style="flex:1" onclick="switchMediaTrayTab('emoji')">Эмодзи</button>
+            <button type="button" class="btn-ghost ${pickerTab === "stickers" ? "active" : ""}" style="flex:1" onclick="switchMediaTrayTab('stickers')">Стикеры (${myStickers.length})</button>
+        </div>
+    `;
+    if (pickerTab === "emoji") {
+        pop.innerHTML = tabsHtml + `<div class="emoji-grid">${QUICK_EMOJIS.map(em => `<button type="button" onclick="insertEmojiToInput('${em}')">${em}</button>`).join("")}</div>`;
+    } else {
+        const stHtml = myStickers.length
+            ? `<div class="sticker-grid">${myStickers.map(s => `<button type="button" onclick="sendStickerMsg('${escHtml(s.image_url)}')"><img src="${escHtml(s.image_url)}" alt=""></button>`).join("")}</div>`
+            : `<div class="empty-hint" style="padding:20px">У вас пока нет стикеров.${hasPremium() ? `<br><button type="button" class="btn-accent small" style="margin-top:8px" onclick="closeIosMediaTray();openStickersManagerModal()">Добавить стикеры</button>` : "<br>Стикерпак доступен с iChat Premium 👑"}</div>`;
+        pop.innerHTML = tabsHtml + stHtml;
+    }
+}
+
+function insertEmojiToInput(em) {
+    const inp = document.getElementById("msg-inp");
+    if (!inp) return;
+    inp.value += em;
+    inp.focus();
+    onIosComposerInput();
+}
+
+async function sendStickerMsg(url) {
+    if (!activeChatId) return;
+    closeIosMediaTray();
+    try { await api("POST", `/api/chats/${activeChatId}/messages`, { text: `[sticker]${url}` }); }
+    catch (err) { alert(err.message); }
+}
+
+function toggleIosAttach() {
+    const sh = document.getElementById("ios-attach-sheet");
+    if (!sh) return;
+    closeIosMediaTray();
+    sh.style.display = sh.style.display === "none" ? "flex" : "none";
+}
+
+function closeIosAttach() {
+    const sh = document.getElementById("ios-attach-sheet");
+    if (sh) sh.style.display = "none";
+}
+/* ==================== Рендер сообщений, Опросы и Реакции (Часть 11/20) ==================== */
+const pollCache = new Map();
+
+function renderMessages(scrollToBottom = false, searchFilter = "") {
+    const list = document.getElementById("msg-list");
+    const moreBtn = document.getElementById("load-more-btn");
+    if (!list) return;
+    if (moreBtn) moreBtn.style.display = hasMore ? "block" : "none";
+
+    let items = messages;
+    if (searchFilter) {
+        items = messages.filter(m => !m.deleted_at && (m.text || "").toLowerCase().includes(searchFilter));
+        const cntEl = document.getElementById("chat-search-count");
+        if (cntEl) cntEl.textContent = `Найдено: ${items.length}`;
+    }
+
+    list.innerHTML = items.map(m => {
+        const isMine = m.sender?.id === me?.id;
+        const sender = m.sender || {};
+        const deleted = Boolean(m.deleted_at);
+        const text = m.text || "";
+
+        if (deleted) {
+            return `
+                <div class="msg-row ${isMine ? "mine" : ""}" data-mid="${m.id}">
+                    <div class="msg-bubble deleted"><i>Сообщение удалено</i></div>
+                </div>
+            `;
+        }
+
+        let bodyHtml = "";
+        if (text.startsWith("[voice]")) {
+            const url = text.slice(7).trim();
+            bodyHtml = `<audio controls preload="metadata" src="${escHtml(url)}" style="max-width:240px;height:36px"></audio>`;
+        } else if (text.startsWith("[round]")) {
+            const url = text.slice(7).trim();
+            bodyHtml = `
+                <div class="video-round-wrap" onclick="this.querySelector('video').paused ? this.querySelector('video').play() : this.querySelector('video').pause()">
+                    <video src="${escHtml(url)}" playsinline loop style="width:210px;height:210px;border-radius:50%;object-fit:cover;display:block;cursor:pointer"></video>
+                </div>
+            `;
+        } else if (text.startsWith("[sticker]")) {
+            const url = text.slice(9).trim();
+            bodyHtml = `<img src="${escHtml(url)}" alt="sticker" style="width:136px;height:136px;object-fit:contain;display:block">`;
+        } else if (text.startsWith("[poll]")) {
+            const pollId = Number(text.slice(6).trim());
+            bodyHtml = `<div id="poll-box-${pollId}" class="poll-card">Загрузка опроса...</div>`;
+            setTimeout(() => hydratePollCard(pollId), 10);
+        } else {
+            if (m.image_url) {
+                bodyHtml += `<img class="msg-img" src="${escHtml(m.image_url)}" alt="" onclick="openLightbox('${escHtml(m.image_url)}')">`;
+            }
+            if (text) {
+                bodyHtml += `<div class="msg-text">${escHtml(text).replace(/\n/g, "<br>")}</div>`;
+            }
+        }
+
+        const replyHtml = m.reply_to ? `
+            <div class="msg-reply-quote" onclick="scrollToMsgById(${m.reply_to.id})">
+                <b>${escHtml(m.reply_to.sender_name || "Сообщение")}</b>
+                <div>${escHtml((m.reply_to.text || "Медиа").slice(0, 70))}</div>
+            </div>
+        ` : "";
+
+        const reactions = m._reactions || {};
+        const myReact = m._my_reaction || "";
+        const reactHtml = Object.keys(reactions).length ? `
+            <div class="msg-reactions">
+                ${Object.entries(reactions).map(([em, cnt]) => `
+                    <button type="button" class="react-chip ${myReact === em ? "active" : ""}" onclick="toggleReaction(${m.id}, '${em}')">${em} ${cnt}</button>
+                `).join("")}
+            </div>
+        ` : "";
+
+        const checks = isMine && activeChatObj?.type !== "global"
+            ? `<span class="msg-checks">${m.id <= peerLastReadId ? "✓✓" : "✓"}</span>` : "";
+
+        const showAuthor = !isMine && activeChatObj?.type !== "dm" && !activeChatObj?.is_channel;
+        const authorHtml = showAuthor ? `
+            <div class="msg-author ${getGradClass(sender)}" onclick="openUserProfileModal('${escHtml(sender.username)}')">
+                ${escHtml(sender.display_name || sender.username)} ${renderBadgesHtml(sender)}
+            </div>
+        ` : "";
+
+        return `
+            <div class="msg-row ${isMine ? "mine" : ""}" data-mid="${m.id}" oncontextmenu="openMsgActionsMenu(event, ${m.id})">
+                ${!isMine && activeChatObj?.type !== "dm" ? renderAvaHtml(sender, "sm") : ""}
+                <div class="msg-bubble">
+                    ${authorHtml}
+                    ${replyHtml}
+                    ${bodyHtml}
+                    ${reactHtml}
+                    <div class="msg-meta">
+                        ${m.edited_at ? `<span>изм.</span>` : ""}
+                        <span>${formatTime(m.created_at)}</span>
+                        ${checks}
+                        <button type="button" class="msg-more-btn" onclick="openMsgActionsMenu(event, ${m.id})">⋮</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    if (scrollToBottom) {
+        const sc = document.getElementById("msg-scroll");
+        if (sc) sc.scrollTop = sc.scrollHeight;
+    }
+}
+
+function scrollToMsgById(mid) {
+    const el = document.querySelector(`.msg-row[data-mid="${mid}"]`);
+    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function hydratePollCard(pollId) {
+    const box = document.getElementById(`poll-box-${pollId}`);
+    if (!box) return;
+    try {
+        const st = await api("GET", `/api/polls/${pollId}`);
+        pollCache.set(pollId, st);
+        box.innerHTML = `
+            <div style="font-weight:800;margin-bottom:8px">📊 ${escHtml(st.question)}</div>
+            <div style="display:flex;flex-direction:column;gap:6px">
+                ${st.options.map((opt, idx) => {
+                    const cnt = st.counts[idx] || 0;
+                    const pct = st.total > 0 ? Math.round((cnt / st.total) * 100) : 0;
+                    const voted = st.my_vote === idx;
+                    return `
+                        <button type="button" class="poll-opt-btn ${voted ? "voted" : ""}" onclick="votePollOption(${pollId}, ${idx})">
+                            <div style="display:flex;justify-content:space-between;position:relative;z-index:1">
+                                <span>${voted ? "✅ " : ""}${escHtml(opt)}</span>
+                                <b>${pct}% (${cnt})</b>
+                            </div>
+                            <div class="poll-opt-fill" style="width:${pct}%"></div>
+                        </button>
+                    `;
+                }).join("")}
+            </div>
+            <div style="font-size:11px;color:var(--subtext);margin-top:6px">Всего голосов: ${st.total}</div>
+        `;
+    } catch { box.textContent = "Опрос недоступен"; }
+}
+
+async function votePollOption(pollId, idx) {
+    try {
+        await api("POST", `/api/polls/${pollId}/vote`, { option_idx: idx });
+        hydratePollCard(pollId);
+    } catch (err) { alert(err.message); }
+}
+
+async function toggleReaction(msgId, emoji) {
+    try {
+        const res = await api("POST", `/api/messages/${msgId}/react`, { emoji });
+        const m = messages.find(x => x.id === msgId);
+        if (m) {
+            m._reactions = res.reactions || {};
+            m._my_reaction = res.my_reaction;
+            renderMessages(false);
+        }
+    } catch (err) { alert(err.message); }
+}
+
+
+/* ==================== Действия над сообщениями, Пересылка и Опросы (Часть 12/20) ==================== */
+function openMsgActionsMenu(e, msgId) {
+    e.preventDefault();
+    e.stopPropagation();
+    const m = messages.find(x => x.id === msgId);
+    if (!m || m.deleted_at) return;
+
+    const isMine = m.sender?.id === me?.id;
+    const canPin = activeChatObj?.type === "dm" || activeChatObj?.member_role in { owner: 1, admin: 1 } || isAdminUser();
+    const canDel = isMine || isAdminUser() || activeChatObj?.member_role in { owner: 1, admin: 1 };
+    const availReacts = hasPremium() ? [...BASE_REACTIONS, ...PREM_REACTIONS] : BASE_REACTIONS;
+
+    showModalBox("Действия с сообщением", "380px");
+    document.getElementById("modal-body").innerHTML = `
+        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding-bottom:8px;border-bottom:1px solid var(--border)">
+            ${availReacts.map(em => `<button type="button" class="btn-ghost" style="font-size:20px;padding:6px 10px" onclick="closeModal();toggleReaction(${m.id},'${em}')">${em}</button>`).join("")}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+            <button type="button" class="btn-ghost" onclick="closeModal();startReplyMsg(${m.id})">↩️ Ответить</button>
+            <button type="button" class="btn-ghost" onclick="closeModal();openForwardModal(${m.id})">➡️ Переслать</button>
+            ${canPin ? `<button type="button" class="btn-ghost" onclick="closeModal();pinMessageById(${m.id})">📌 Закрепить в чате</button>` : ""}
+            ${isMine && !m.text?.startsWith("[") ? `<button type="button" class="btn-ghost" onclick="closeModal();startEditMsg(${m.id})">✏️ Редактировать</button>` : ""}
+            ${m.text && !m.text.startsWith("[") ? `<button type="button" class="btn-ghost" onclick="closeModal();navigator.clipboard?.writeText(${JSON.stringify(m.text)})">📋 Копировать текст</button>` : ""}
+            ${canDel ? `<button type="button" class="btn-danger-full" onclick="closeModal();deleteMessageById(${m.id})">🗑️ Удалить</button>` : ""}
+        </div>
+    `;
+}
+
+function startReplyMsg(msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    editMsg = null;
+    replyTo = m;
+    document.getElementById("ctx-bar").style.display = "flex";
+    document.getElementById("ctx-text").textContent = `Ответ ${m.sender?.display_name || ""}: ${(m.text || "Медиа").slice(0, 50)}`;
+    document.getElementById("msg-inp")?.focus();
+}
+
+function startEditMsg(msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    replyTo = null;
+    editMsg = m;
+    document.getElementById("ctx-bar").style.display = "flex";
+    document.getElementById("ctx-text").textContent = `Редактирование: ${(m.text || "").slice(0, 50)}`;
+    const inp = document.getElementById("msg-inp");
+    if (inp) { inp.value = m.text || ""; inp.focus(); onIosComposerInput(); }
+}
+
+function cancelCtx() {
+    replyTo = null;
+    editMsg = null;
+    const bar = document.getElementById("ctx-bar");
+    if (bar) bar.style.display = "none";
+}
+
+async function deleteMessageById(msgId) {
+    try { await api("DELETE", `/api/messages/${msgId}`); }
+    catch (err) { alert(err.message); }
+}
+
+function openForwardModal(msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    showModalBox("Переслать сообщение", "400px");
+    document.getElementById("modal-body").innerHTML = `
+        <div class="scroll-area" style="max-height:320px">
+            ${chats.map(c => {
+                const title = c.type === "dm" ? (c.peer?.display_name || c.peer?.username) : c.title;
+                return `<div class="chat-item" onclick="executeForward(${c.id}, ${m.id})">${renderAvaHtml(c.type === "dm" ? c.peer : c)}<div class="chat-info"><b>${escHtml(title)}</b></div></div>`;
+            }).join("")}
+        </div>
+    `;
+}
+
+async function executeForward(targetChatId, msgId) {
+    const m = messages.find(x => x.id === msgId);
+    if (!m) return;
+    closeModal();
+    try {
+        const fwdPrefix = `↪️ Переслано от ${m.sender?.display_name || "пользователя"}:\n`;
+        const payload = m.text?.startsWith("[")
+            ? { text: m.text, image_url: m.image_url || "" }
+            : { text: fwdPrefix + (m.text || ""), image_url: m.image_url || "" };
+        await api("POST", `/api/chats/${targetChatId}/messages`, payload);
+        openChat(targetChatId);
+    } catch (err) { alert(err.message); }
+}
+
+function openPollModal() {
+    if (!activeChatId) return;
+    showModalBox("📊 Создать опрос", "440px");
+    document.getElementById("modal-body").innerHTML = `
+        <input id="poll-q-inp" type="text" placeholder="Вопрос опроса..." maxlength="200">
+        <input class="poll-opt-inp" type="text" placeholder="Вариант 1" maxlength="100">
+        <input class="poll-opt-inp" type="text" placeholder="Вариант 2" maxlength="100">
+        <input class="poll-opt-inp" type="text" placeholder="Вариант 3 (необязательно)" maxlength="100">
+        <input class="poll-opt-inp" type="text" placeholder="Вариант 4 (необязательно)" maxlength="100">
+        <button type="button" class="btn-accent" onclick="submitCreatePoll()">Опубликовать опрос</button>
+    `;
+}
+
+async function submitCreatePoll() {
+    const question = document.getElementById("poll-q-inp")?.value.trim();
+    const options = Array.from(document.querySelectorAll(".poll-opt-inp")).map(i => i.value.trim()).filter(Boolean);
+    if (!question || options.length < 2) { alert("Введите вопрос и минимум 2 варианта ответа"); return; }
+    try {
+        await api("POST", "/api/polls", { chat_id: activeChatId, question, options, is_anonymous: true });
+        closeModal();
+    } catch (err) { alert(err.message); }
+}
+
+
+/* ==================== Сетка Эмодзи, Стикеры и Панель ввода (Часть 13/20) ==================== */
+function initMediaPickers() {
+    const emPop = document.getElementById("emoji-pop");
+    const stPop = document.getElementById("sticker-pop");
+    if (!emPop || !stPop) return;
+
+    emPop.innerHTML = `
+        <div class="seg-tabs" style="margin:0;border-radius:0">
+            <button type="button" class="active" onclick="switchMediaTrayTab('emoji')">Эмодзи</button>
+            <button type="button" onclick="switchMediaTrayTab('sticker')">Стикеры</button>
+        </div>
+        <div class="emoji-grid">
+            ${QUICK_EMOJIS.map(em => `<button type="button" onclick="insertEmojiToInput('${em}')">${em}</button>`).join("")}
+        </div>
+    `;
+    renderStickerTray();
+}
+
+async function loadMyStickers() {
+    try {
+        myStickers = await api("GET", "/api/stickers");
+        renderStickerTray();
+    } catch {}
+}
+
+function renderStickerTray() {
+    const stPop = document.getElementById("sticker-pop");
+    if (!stPop) return;
+    stPop.innerHTML = `
+        <div class="seg-tabs" style="margin:0;border-radius:0">
+            <button type="button" onclick="switchMediaTrayTab('emoji')">Эмодзи</button>
+            <button type="button" class="active" onclick="switchMediaTrayTab('sticker')">Стикеры (${myStickers.length})</button>
+        </div>
+        <div style="padding:6px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:11.5px;color:var(--subtext)">Личный пак 👑</span>
+            <label class="btn-accent small" style="cursor:pointer;padding:4px 10px;font-size:11.5px">
+                + Стикер
+                <input type="file" accept="image/*" style="display:none" onchange="uploadNewSticker(event)">
+            </label>
+        </div>
+        <div class="sticker-grid">
+            ${myStickers.length ? myStickers.map(s => `
+                <div style="position:relative">
+                    <img src="${escHtml(s.image_url)}" alt="sticker" onclick="sendStickerMsg('${escHtml(s.image_url)}')">
+                    <button type="button" onclick="event.stopPropagation();deleteMySticker(${s.id})" style="position:absolute;top:2px;right:2px;background:rgba(0,0,0,0.65);color:#fff;border:none;border-radius:50%;width:18px;height:18px;font-size:10px;cursor:pointer">✕</button>
+                </div>
+            `).join("") : `<div class="empty-hint" style="grid-column:1/-1;padding:24px 8px">Добавьте свои стикеры (доступно с iChat Premium)</div>`}
+        </div>
+    `;
+}
+
+function toggleIosMediaTray() {
+    closeIosAttach();
+    const emPop = document.getElementById("emoji-pop");
+    const stPop = document.getElementById("sticker-pop");
+    const isOpen = emPop.style.display !== "none" || stPop.style.display !== "none";
+    if (isOpen) { closeIosMediaTray(); return; }
+    switchMediaTrayTab(pickerTab);
+}
+
+function switchMediaTrayTab(tab) {
+    pickerTab = tab;
+    const emPop = document.getElementById("emoji-pop");
+    const stPop = document.getElementById("sticker-pop");
+    emPop.style.display = tab === "emoji" ? "flex" : "none";
+    stPop.style.display = tab === "sticker" ? "flex" : "none";
+}
+
+function closeIosMediaTray() {
+    const emPop = document.getElementById("emoji-pop");
+    const stPop = document.getElementById("sticker-pop");
+    if (emPop) emPop.style.display = "none";
+    if (stPop) stPop.style.display = "none";
+}
+
+function insertEmojiToInput(em) {
+    const inp = document.getElementById("msg-inp");
+    if (!inp) return;
+    inp.value += em;
+    inp.focus();
+    onIosComposerInput();
+}
+
+async function uploadNewSticker(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!hasPremium()) { openPremiumModal(); return; }
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+        await api("POST", "/api/stickers", fd, true);
+        await loadMyStickers();
+    } catch (err) { alert(err.message); }
+}
+
+async function deleteMySticker(stickerId) {
+    try {
+        await api("DELETE", `/api/stickers/${stickerId}`);
+        await loadMyStickers();
+    } catch (err) { alert(err.message); }
+}
+
+async function sendStickerMsg(url) {
+    if (!activeChatId) return;
+    closeIosMediaTray();
+    try {
+        await api("POST", `/api/chats/${activeChatId}/messages`, { text: `[sticker]${url}`, reply_to_id: replyTo?.id || null });
+        cancelCtx();
+    } catch (err) { alert(err.message); }
+}
+
+function toggleIosAttach() {
+    closeIosMediaTray();
+    const sh = document.getElementById("ios-attach-sheet");
+    if (sh) sh.style.display = sh.style.display === "none" ? "flex" : "none";
+}
+
+function closeIosAttach() {
+    const sh = document.getElementById("ios-attach-sheet");
+    if (sh) sh.style.display = "none";
+}
+
+function onIosComposerInput() {
+    const val = (document.getElementById("msg-inp")?.value || "").trim();
+    const hasContent = val.length > 0 || Boolean(attachFile);
+    document.getElementById("send-btn").style.display = hasContent ? "flex" : "none";
+    document.getElementById("media-mode-btn").style.display = hasContent ? "none" : "flex";
+    if (val) sendTypingWs();
+}
+
+function onFileSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    attachFile = file;
+    document.getElementById("attach-bar").style.display = "flex";
+    document.getElementById("attach-name").textContent = `📎 ${file.name}`;
+    onIosComposerInput();
+}
+
+function handlePasteImage(e) {
+    if (!activeChatId) return;
+    const item = Array.from(e.clipboardData?.items || []).find(i => i.type.startsWith("image/"));
+    if (!item) return;
+    const file = item.getAsFile();
+    if (!file) return;
+    attachFile = file;
+    document.getElementById("attach-bar").style.display = "flex";
+    document.getElementById("attach-name").textContent = "📎 Изображение из буфера";
+    onIosComposerInput();
+}
+
+function clearAttach() {
+    attachFile = null;
+    const bar = document.getElementById("attach-bar");
+    if (bar) bar.style.display = "none";
+    onIosComposerInput();
+}
+
+
+/* ==================== Отправка сообщений, ГС и Видеокружочки (Часть 14/20) ==================== */
+async function sendMessage(e) {
+    if (e) e.preventDefault();
+    if (!activeChatId) return;
+    closeIosMediaTray();
+    closeIosAttach();
+
+    const inp = document.getElementById("msg-inp");
+    const text = (inp?.value || "").trim();
+
+    if (editMsg) {
+        if (!text) return;
+        const mid = editMsg.id;
+        cancelCtx();
+        inp.value = "";
+        onIosComposerInput();
+        try { await api("PATCH", `/api/messages/${mid}`, { text }); }
+        catch (err) { alert(err.message); }
+        return;
+    }
+
+    if (!text && !attachFile) return;
+    const fileToSend = attachFile;
+    const replyId = replyTo?.id || null;
+    inp.value = "";
+    clearAttach();
+    cancelCtx();
+
+    try {
+        let imageUrl = "";
+        let finalText = text;
+        if (fileToSend) {
+            const fd = new FormData();
+            fd.append("file", fileToSend);
+            if (fileToSend.type.startsWith("video/")) {
+                const up = await api("POST", "/api/upload/video", fd, true);
+                finalText = `[round]${up.url}`;
+            } else {
+                const up = await api("POST", "/api/upload/image", fd, true);
+                imageUrl = up.url;
+            }
+        }
+        await api("POST", `/api/chats/${activeChatId}/messages`, {
+            text: finalText,
+            image_url: imageUrl,
+            reply_to_id: replyId
+        });
+    } catch (err) { alert(err.message); }
+}
+
+function onMediaModeClick() {
+    if (isHoldingRec) { isHoldingRec = false; return; }
+    mediaRecMode = mediaRecMode === "voice" ? "round" : "voice";
+    const btn = document.getElementById("media-mode-btn");
+    if (btn) btn.dataset.mode = mediaRecMode;
+    document.getElementById("icon-mode-voice").style.display = mediaRecMode === "voice" ? "block" : "none";
+    document.getElementById("icon-mode-round").style.display = mediaRecMode === "round" ? "block" : "none";
+}
+
+function onMediaHoldStart(e) {
+    if (e.button && e.button !== 0) return;
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => {
+        isHoldingRec = true;
+        if (mediaRecMode === "voice") startVoiceRecord();
+        else startRoundRecord();
+    }, 260);
+}
+
+function onMediaHoldEnd() {
+    clearTimeout(holdTimer);
+    if (isHoldingRec && mediaRecMode === "voice" && mediaRecorder?.state === "recording") {
+        toggleVoiceRecord();
+    }
+}
+
+async function startVoiceRecord() {
+    if (!activeChatId) return;
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        recChunks = [];
+        recSec = 0;
+        mediaRecorder = new MediaRecorder(stream);
+        mediaRecorder.ondataavailable = ev => { if (ev.data.size > 0) recChunks.push(ev.data); };
+        mediaRecorder.onstop = async () => {
+            stream.getTracks().forEach(t => t.stop());
+            clearInterval(recTimer);
+            document.getElementById("voice-rec-bar").style.display = "none";
+            document.getElementById("composer-row").style.display = "flex";
+            if (!recChunks.length) return;
+            const blob = new Blob(recChunks, { type: "audio/webm" });
+            const fd = new FormData();
+            fd.append("file", blob, "voice.webm");
+            try {
+                const up = await api("POST", "/api/upload/voice", fd, true);
+                await api("POST", `/api/chats/${activeChatId}/messages`, { text: `[voice]${up.url}` });
+            } catch (err) { alert(err.message); }
+        };
+        mediaRecorder.start();
+        document.getElementById("composer-row").style.display = "none";
+        document.getElementById("voice-rec-bar").style.display = "flex";
+        document.getElementById("voice-rec-timer").textContent = "0:00";
+        recTimer = setInterval(() => {
+            recSec++;
+            const m = Math.floor(recSec / 60), s = String(recSec % 60).padStart(2, "0");
+            document.getElementById("voice-rec-timer").textContent = `${m}:${s}`;
+        }, 1000);
+    } catch { alert("Нет доступа к микрофону"); }
+}
+
+function toggleVoiceRecord() {
+    if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+}
+
+function cancelVoiceRecord() {
+    recChunks = [];
+    if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+}
+
+let roundStream = null;
+async function startRoundRecord() {
+    if (!activeChatId) return;
+    try {
+        roundStream = await navigator.mediaDevices.getUserMedia({ video: { width: 360, height: 360, facingMode: "user" }, audio: true });
+        const vid = document.getElementById("round-preview-vid");
+        if (vid) vid.srcObject = roundStream;
+        recChunks = [];
+        recSec = 0;
+        mediaRecorder = new MediaRecorder(roundStream);
+        mediaRecorder.ondataavailable = ev => { if (ev.data.size > 0) recChunks.push(ev.data); };
+        mediaRecorder.start();
+        document.getElementById("round-rec-overlay").style.display = "flex";
+        document.getElementById("round-rec-timer").textContent = "0:00";
+        recTimer = setInterval(() => {
+            recSec++;
+            const m = Math.floor(recSec / 60), s = String(recSec % 60).padStart(2, "0");
+            document.getElementById("round-rec-timer").textContent = `${m}:${s}`;
+            if (recSec >= 60) stopRoundRecord(false);
+        }, 1000);
+    } catch { alert("Нет доступа к камере или микрофону"); }
+}
+
+function stopRoundRecord(cancel = false) {
+    clearInterval(recTimer);
+    document.getElementById("round-rec-overlay").style.display = "none";
+    if (mediaRecorder && mediaRecorder.state === "recording") {
+        mediaRecorder.onstop = async () => {
+            if (roundStream) { roundStream.getTracks().forEach(t => t.stop()); roundStream = null; }
+            if (cancel || !recChunks.length) return;
+            const blob = new Blob(recChunks, { type: "video/webm" });
+            const fd = new FormData();
+            fd.append("file", blob, "round.webm");
+            try {
+                const up = await api("POST", "/api/upload/round", fd, true);
+                await api("POST", `/api/chats/${activeChatId}/messages`, { text: `[round]${up.url}` });
+            } catch (err) { alert(err.message); }
+        };
+        mediaRecorder.stop();
+    } else if (roundStream) {
+        roundStream.getTracks().forEach(t => t.stop());
+        roundStream = null;
+    }
+}
+
+
+/* ==================== Группы, Каналы и Информация о чате (Часть 15/20) ==================== */
+function openGroupModal() {
+    showModalBox("Создать группу или канал", "440px");
+    document.getElementById("modal-body").innerHTML = `
+        <div class="seg-tabs">
+            <button type="button" id="cg-type-group" class="active" onclick="selectCreateChatType(false)">Группа</button>
+            <button type="button" id="cg-type-chan" onclick="selectCreateChatType(true)">Канал</button>
+        </div>
+        <input id="cg-title" type="text" placeholder="Название..." maxlength="60">
+        <input id="cg-username" type="text" placeholder="@публичная_ссылка (необязательно)" maxlength="40">
+        <textarea id="cg-desc" rows="2" placeholder="Описание..." maxlength="250"></textarea>
+        <input id="cg-members" type="text" placeholder="Участники через запятую (@user1, @user2)">
+        <button type="button" class="btn-accent" onclick="submitCreateGroup()">Создать</button>
+    `;
+}
+
+let createIsChannel = false;
+function selectCreateChatType(isChan) {
+    createIsChannel = isChan;
+    document.getElementById("cg-type-group")?.classList.toggle("active", !isChan);
+    document.getElementById("cg-type-chan")?.classList.toggle("active", isChan);
+}
+
+async function submitCreateGroup() {
+    const title = document.getElementById("cg-title")?.value.trim();
+    const username = document.getElementById("cg-username")?.value.trim();
+    const description = document.getElementById("cg-desc")?.value.trim();
+    const rawMembers = document.getElementById("cg-members")?.value || "";
+    const usernames = rawMembers.split(",").map(s => s.trim()).filter(Boolean);
+    if (!title) { alert("Введите название"); return; }
+    try {
+        const chat = await api("POST", "/api/chats/group", { title, username, description, is_channel: createIsChannel, usernames });
+        closeModal();
+        await loadChats();
+        openChat(chat.id);
+    } catch (err) { alert(err.message); }
+}
+
+async function openChatInfo() {
+    if (!activeChatObj) return;
+    if (activeChatObj.type === "dm" && activeChatObj.peer?.username) {
+        openUserProfileModal(activeChatObj.peer.username);
+        return;
+    }
+
+    const c = activeChatObj;
+    const canManage = c.member_role in { owner: 1, admin: 1 } || isAdminUser();
+    showModalBox(c.is_channel ? "Информация о канале" : "Информация о группе", "480px");
+    document.getElementById("modal-body").innerHTML = `
+        <div style="display:flex;align-items:center;gap:12px">
+            ${renderAvaHtml(c, "big")}
+            <div>
+                <div style="font-weight:800;font-size:17px">${escHtml(c.title)}</div>
+                <div style="font-size:12.5px;color:var(--subtext)">${c.username ? "@" + escHtml(c.username) + " • " : ""}${c.member_count} участников</div>
+            </div>
+        </div>
+        ${c.description ? `<div class="card-block" style="font-size:13px">${escHtml(c.description)}</div>` : ""}
+        ${canManage ? `
+            <div class="card-block">
+                <div class="card-label">Управление</div>
+                <div class="row-btns">
+                    <label class="btn-ghost" style="cursor:pointer">
+                        Сменить фото
+                        <input type="file" accept="image/*" style="display:none" onchange="uploadGroupAvatar(event)">
+                    </label>
+                    <button type="button" class="btn-ghost" onclick="promptAddGroupMembers()">+ Участники</button>
+                    <button type="button" class="btn-ghost" style="color:#f87171" onclick="clearCurrentChatHistory()">Очистить историю</button>
+                </div>
+            </div>
+        ` : ""}
+        <div class="card-label">Участники (${(c.members || []).length})</div>
+        <div class="scroll-area" style="max-height:220px">
+            ${(c.members || []).map(m => `
+                <div class="chat-item" onclick="openUserProfileModal('${escHtml(m.username)}')">
+                    ${renderAvaHtml(m, "sm")}
+                    <div class="chat-info">
+                        <div class="chat-top">
+                            <span class="chat-title">${escHtml(m.display_name)} ${renderBadgesHtml(m)}</span>
+                            <span class="chat-time">${m.role === "owner" ? "Владелец" : (m.role === "admin" ? "Админ" : "")}</span>
+                        </div>
+                        <div class="chat-sub">@${escHtml(m.username)}</div>
+                    </div>
+                </div>
+            `).join("")}
+        </div>
+        ${c.type === "group" ? `<button type="button" class="btn-danger-full" onclick="leaveCurrentGroup()">Покинуть ${c.is_channel ? "канал" : "группу"}</button>` : ""}
+    `;
+}
+
+async function uploadGroupAvatar(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeChatId) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+        await api("POST", `/api/chats/${activeChatId}/avatar`, fd, true);
+        closeModal();
+        openChat(activeChatId, false);
+    } catch (err) { alert(err.message); }
+}
+
+async function promptAddGroupMembers() {
+    const raw = prompt("Введите @username пользователей через запятую:");
+    if (!raw || !activeChatId) return;
+    const usernames = raw.split(",").map(s => s.trim()).filter(Boolean);
+    if (!usernames.length) return;
+    try {
+        const res = await api("POST", `/api/chats/${activeChatId}/members`, { usernames });
+        alert(`Добавлено участников: ${res.added}`);
+        closeModal();
+        openChat(activeChatId, false);
+    } catch (err) { alert(err.message); }
+}
+
+async function clearCurrentChatHistory() {
+    if (!activeChatId || !confirm("Удалить все сообщения в этом чате?")) return;
+    try {
+        await api("DELETE", `/api/chats/${activeChatId}/messages`);
+        closeModal();
+    } catch (err) { alert(err.message); }
+}
+
+async function leaveCurrentGroup() {
+    if (!activeChatId || !confirm("Вы точно хотите выйти?")) return;
+    try {
+        await api("DELETE", `/api/chats/${activeChatId}/members/me`);
+        closeModal();
+        closeChat();
+        await loadChats();
+    } catch (err) { alert(err.message); }
+}
+
+/* ==================== Истории (Stories 24ч) (Часть 16/20) ==================== */
+async function loadStories() {
+    try {
+        activeStories = await api("GET", "/api/stories");
+        renderStoriesBar();
+    } catch {}
+}
+
+function renderStoriesBar() {
+    const bar = document.getElementById("stories-bar");
+    if (!bar || !me) return;
+
+    const myGroup = activeStories.find(g => g.user_id === me.id);
+    const others = activeStories.filter(g => g.user_id !== me.id);
+
+    let html = `
+        <div class="story-pill" onclick="${myGroup ? `openStoryViewer(${me.id})` : `openCreateStoryModal()`}">
+            <div class="story-ring ${myGroup ? (myGroup.has_unseen ? "unseen" : "seen") : ""}" style="position:relative">
+                ${renderAvaHtml(me)}
+                <span class="story-add-plus" onclick="event.stopPropagation();openCreateStoryModal()">+</span>
+            </div>
+            <span class="story-lbl">Моя история</span>
+        </div>
+    `;
+
+    html += others.map(g => `
+        <div class="story-pill" onclick="openStoryViewer(${g.user_id})">
+            <div class="story-ring ${g.has_unseen ? "unseen" : "seen"}">
+                ${renderAvaHtml(g)}
+            </div>
+            <span class="story-lbl">${escHtml(g.display_name || g.username)}</span>
+        </div>
+    `).join("");
+
+    bar.innerHTML = html;
+}
+
+function openCreateStoryModal() {
+    showModalBox("📸 Новая история (24 часа)", "420px");
+    document.getElementById("modal-body").innerHTML = `
+        <label class="btn-accent" style="display:block;text-align:center;cursor:pointer">
+            Выбрать фото для истории
+            <input id="story-file-inp" type="file" accept="image/*" style="display:none" onchange="previewStoryFile(this)">
+        </label>
+        <div id="story-preview-box" style="text-align:center;display:none">
+            <img id="story-preview-img" src="" style="max-height:240px;border-radius:12px;margin:8px auto">
+        </div>
+        <input id="story-caption-inp" type="text" placeholder="Подпись к истории (необязательно)" maxlength="160">
+        <button type="button" class="btn-accent" onclick="submitCreateStory()">Опубликовать историю</button>
+    `;
+}
+
+let pendingStoryFile = null;
+function previewStoryFile(inp) {
+    const file = inp.files?.[0];
+    if (!file) return;
+    pendingStoryFile = file;
+    const url = URL.createObjectURL(file);
+    document.getElementById("story-preview-img").src = url;
+    document.getElementById("story-preview-box").style.display = "block";
+}
+
+async function submitCreateStory() {
+    if (!pendingStoryFile) { alert("Сначала выберите фото!"); return; }
+    const caption = document.getElementById("story-caption-inp")?.value.trim() || "";
+    const fd = new FormData();
+    fd.append("file", pendingStoryFile);
+    fd.append("caption", caption);
+    try {
+        await api("POST", "/api/stories", fd, true);
+        pendingStoryFile = null;
+        closeModal();
+        await loadStories();
+    } catch (err) { alert(err.message); }
+}
+
+let curStoryGroup = null, curStoryIdx = 0;
+function openStoryViewer(userId) {
+    const grp = activeStories.find(g => g.user_id === userId);
+    if (!grp || !grp.items?.length) return;
+    curStoryGroup = grp;
+    curStoryIdx = 0;
+    renderStorySlide();
+}
+
+function closeStoryViewer() {
+    const bg = document.getElementById("story-viewer");
+    if (bg) { bg.style.display = "none"; bg.innerHTML = ""; }
+    loadStories();
+}
+
+function renderStorySlide() {
+    const bg = document.getElementById("story-viewer");
+    if (!bg || !curStoryGroup) return;
+    const item = curStoryGroup.items[curStoryIdx];
+    if (!item) { closeStoryViewer(); return; }
+
+    api("POST", `/api/stories/${item.id}/view`).catch(() => {});
+    const isMine = curStoryGroup.user_id === me?.id || isAdminUser();
+
+    bg.style.display = "flex";
+    bg.innerHTML = `
+        <div class="story-card-view" onclick="event.stopPropagation()">
+            <div class="story-progress-row">
+                ${curStoryGroup.items.map((_, i) => `<div class="story-seg ${i <= curStoryIdx ? "active" : ""}"></div>`).join("")}
+            </div>
+            <div class="story-top-bar">
+                <div style="display:flex;align-items:center;gap:8px">
+                    ${renderAvaHtml(curStoryGroup, "sm")}
+                    <div>
+                        <div style="font-weight:800;font-size:13.5px;color:#fff">${escHtml(curStoryGroup.display_name)}</div>
+                        <div style="font-size:11px;color:rgba(255,255,255,0.7)">👁️ ${item.views_count || 1}</div>
+                    </div>
+                </div>
+                <div style="display:flex;gap:6px">
+                    ${isMine ? `<button type="button" class="btn-ghost" style="color:#f87171" onclick="deleteCurrentStory(${item.id})">🗑️</button>` : ""}
+                    <button type="button" class="btn-ghost" style="color:#fff" onclick="closeStoryViewer()">✕</button>
+                </div>
+            </div>
+            <img src="${escHtml(item.media_url)}" class="story-full-img" alt="" onclick="nextStorySlide()">
+            ${item.caption ? `<div class="story-caption-bar">${escHtml(item.caption)}</div>` : ""}
+        </div>
+    `;
+}
+
+function nextStorySlide() {
+    if (!curStoryGroup) return;
+    if (curStoryIdx + 1 < curStoryGroup.items.length) {
+        curStoryIdx++;
+        renderStorySlide();
+    } else {
+        closeStoryViewer();
+    }
+}
+
+async function deleteCurrentStory(storyId) {
+    if (!confirm("Удалить эту историю?")) return;
+    try {
+        await api("DELETE", `/api/stories/${storyId}`);
+        closeStoryViewer();
+    } catch (err) { alert(err.message); }
+}
+/* ==================== Обновления 3.0 и Локальный ИИ-агент (Часть 17/20) ==================== */
+function renderUpdates() {
+    const feed = document.getElementById("updates-feed");
+    if (!feed) return;
+    const customUpds = CacheStore.get("custom_updates", []);
+    const all = [...customUpds, ...DEFAULT_UPDATES];
+    feed.innerHTML = all.map(u => `
+        <div class="card-block">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <b style="font-size:14.5px;color:var(--accent)">${escHtml(u.title)}</b>
+                <span style="font-size:11.5px;color:var(--subtext)">${escHtml(u.date || "")}</span>
+            </div>
+            <div style="font-size:13px;line-height:1.5;white-space:pre-line">${escHtml(u.text)}</div>
+        </div>
+    `).join("");
+}
+
+function publishUpdate() {
+    if (!isAdminUser()) return;
+    const title = document.getElementById("upd-title")?.value.trim();
+    const text = document.getElementById("upd-text")?.value.trim();
+    if (!title || !text) { alert("Заполните заголовок и текст"); return; }
+    const customUpds = CacheStore.get("custom_updates", []);
+    customUpds.unshift({ id: Date.now(), title, text, date: new Date().toLocaleDateString("ru-RU") });
+    CacheStore.set("custom_updates", customUpds);
+    document.getElementById("upd-title").value = "";
+    document.getElementById("upd-text").value = "";
+    renderUpdates();
+}
+
+function getLocalAiHistory() {
+    return CacheStore.get("ai_hist_" + (me?.id || 0), []);
+}
+
+function saveLocalAiHistory(arr) {
+    CacheStore.set("ai_hist_" + (me?.id || 0), arr.slice(-20));
+}
+
+function openLocalAiChatModal() {
+    showModalBox("🤖 iChat AI — Персональный ассистент", "520px");
+    renderLocalAiBody();
+}
+
+function renderLocalAiBody() {
+    const body = document.getElementById("modal-body");
+    if (!body) return;
+    const hist = getLocalAiHistory();
+    body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:12px;color:var(--subtext)">Отвечает на любые вопросы 24/7</span>
+            <button type="button" class="btn-ghost" style="font-size:11.5px" onclick="clearLocalAiHistory()">Очистить чат</button>
+        </div>
+        <div id="ai-chat-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:330px;overflow-y:auto;padding:10px;background:var(--surface);border-radius:14px;border:1px solid var(--border)">
+            <div class="support-msg-item ai">
+                <div style="font-size:10.5px;opacity:0.75;font-weight:700;margin-bottom:2px">iChat AI</div>
+                <div>Привет! Я встроенный ИИ-агент iChat 3.0. Спроси меня о чём угодно или попроси помочь с текстом, кодом или функциями мессенджера!</div>
+            </div>
+            ${hist.map(m => `
+                <div class="support-msg-item ${m.role === "user" ? "user" : "ai"}">
+                    <div style="font-size:10.5px;opacity:0.75;font-weight:700;margin-bottom:2px">${m.role === "user" ? escHtml(me?.display_name || "Вы") : "iChat AI"}</div>
+                    <div>${escHtml(m.content).replace(/\n/g, "<br>")}</div>
+                </div>
+            `).join("")}
+        </div>
+        <form onsubmit="submitLocalAiPrompt(event)" style="display:flex;gap:8px">
+            <input id="ai-prompt-inp" type="text" placeholder="Задайте вопрос ИИ..." autocomplete="off" style="flex:1">
+            <button type="submit" id="ai-send-btn" class="btn-accent small">Спросить</button>
+        </form>
+    `;
+    const sc = document.getElementById("ai-chat-scroll");
+    if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
+function clearLocalAiHistory() {
+    saveLocalAiHistory([]);
+    renderLocalAiBody();
+    renderChatList();
+}
+
+async function submitLocalAiPrompt(e) {
+    e.preventDefault();
+    const inp = document.getElementById("ai-prompt-inp");
+    const btn = document.getElementById("ai-send-btn");
+    const promptText = (inp?.value || "").trim();
+    if (!promptText) return;
+
+    const hist = getLocalAiHistory();
+    hist.push({ role: "user", content: promptText });
+    saveLocalAiHistory(hist);
+    renderLocalAiBody();
+
+    const newBtn = document.getElementById("ai-send-btn");
+    if (newBtn) { newBtn.disabled = true; newBtn.textContent = "Думает..."; }
+
+    try {
+        const res = await api("POST", "/api/ai/chat", { prompt: promptText, history: hist });
+        hist.push({ role: "assistant", content: res.reply || "Пустой ответ" });
+        saveLocalAiHistory(hist);
+        renderLocalAiBody();
+        renderChatList();
+    } catch (err) {
+        hist.push({ role: "assistant", content: "Ошибка: " + err.message });
+        saveLocalAiHistory(hist);
+        renderLocalAiBody();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+/* ==================== Служба поддержки iChat 3.0 (Часть 18/20) ==================== */
 async function openSupportModal() {
-    showModalBox("Служба поддержки iChat", "520px");
+    showModalBox("🎧 Служба поддержки iChat", "520px");
     const body = document.getElementById("modal-body");
     body.innerHTML = `<div class="empty-hint">Загрузка обращений...</div>`;
     try {
         const tickets = await api("GET", "/api/support/tickets");
         body.innerHTML = `
             <button type="button" class="btn-accent" onclick="openNewTicketForm()">+ Новое обращение в поддержку</button>
-            <div class="card-label" style="margin-top:4px">Ваши обращения (${tickets.length})</div>
+            <div class="card-label" style="margin-top:6px">Ваши обращения (${tickets.length})</div>
             ${tickets.length ? tickets.map(t => {
                 const stMap = { ai: "Отвечает ИИ-агент", human: "Ожидает оператора", closed: "Закрыт" };
                 return `
                     <div class="admin-card" style="cursor:pointer" onclick="openTicketThread(${t.id})">
                         <div class="chat-top">
-                            <b>#${t.id} • ${t.subject}</b>
+                            <b>#${t.id} • ${escHtml(t.subject)}</b>
                             <span style="font-size:11.5px;color:var(--accent);font-weight:700">${stMap[t.status] || t.status}</span>
                         </div>
                         <div style="font-size:12px;color:var(--subtext)">Нажмите, чтобы открыть диалог</div>
                     </div>
                 `;
-            }).join("") : `<div class="empty-hint">У вас пока нет обращений. Сначала на вопрос мгновенно ответит ИИ-агент, а при необходимости можно позвать создателя!</div>`}
+            }).join("") : `<div class="empty-hint">У вас пока нет обращений. Сначала мгновенно ответит ИИ-оператор, а при необходимости можно позвать создателя @ichat!</div>`}
         `;
     } catch (err) { body.innerHTML = `<div class="err-msg">${err.message}</div>`; }
 }
@@ -3537,7 +2442,7 @@ async function openSupportModal() {
 function openNewTicketForm() {
     showModalBox("Новое обращение в поддержку", "480px");
     document.getElementById("modal-body").innerHTML = `
-        <div class="adm-field-box">
+        <div class="tg-field">
             <label>Категория вопроса</label>
             <select id="sup-cat" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:10px">
                 <option value="general">Общий вопрос по iChat</option>
@@ -3570,22 +2475,22 @@ async function openTicketThread(ticketId) {
     try {
         const data = await api("GET", `/api/support/tickets/${ticketId}`);
         const t = data.ticket;
-        const msgs = data.messages || new Array();
-        const isAdmin = me.role === "admin" || me.username?.toLowerCase() === SUPER_ADMIN;
+        const msgs = data.messages || [];
+        const isAdm = isAdminUser();
 
         body.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-                <div><b>${t.subject}</b> <span style="font-size:12px;color:var(--subtext)">(@${t.username})</span></div>
+                <div><b>${escHtml(t.subject)}</b> <span style="font-size:12px;color:var(--subtext)">(@${escHtml(t.username)})</span></div>
                 <div style="display:flex;gap:6px">
-                    ${!isAdmin && t.status === "ai" ? `<button type="button" class="btn-ghost" style="font-size:11.5px;color:#fbbf24" onclick="escalateTicket(${t.id})">Позвать оператора (@ichat)</button>` : ""}
-                    ${t.status !== "closed" ? `<button type="button" class="btn-ghost" style="font-size:11.5px;color:var(--danger)" onclick="closeTicketById(${t.id})">Закрыть тикет</button>` : ""}
+                    ${!isAdm && t.status === "ai" ? `<button type="button" class="btn-ghost" style="font-size:11.5px;color:#fbbf24" onclick="escalateTicket(${t.id})">Позвать оператора (@ichat)</button>` : ""}
+                    ${t.status !== "closed" ? `<button type="button" class="btn-ghost" style="font-size:11.5px;color:#f87171" onclick="closeTicketById(${t.id})">Закрыть тикет</button>` : ""}
                 </div>
             </div>
             <div id="ticket-msgs-box" style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;padding:10px;background:var(--surface);border-radius:14px;border:1px solid var(--border)">
                 ${msgs.map(m => `
                     <div class="support-msg-item ${m.sender_type}">
-                        <div style="font-size:10.5px;opacity:0.75;margin-bottom:2px;font-weight:700">${m.sender_name}</div>
-                        <div>${m.text.replace(/\n/g, "<br>")}</div>
+                        <div style="font-size:10.5px;opacity:0.75;margin-bottom:2px;font-weight:700">${escHtml(m.sender_name)}</div>
+                        <div>${escHtml(m.text).replace(/\n/g, "<br>")}</div>
                     </div>
                 `).join("")}
             </div>
@@ -3626,42 +2531,250 @@ async function closeTicketById(ticketId) {
         openTicketThread(ticketId);
     } catch (err) { alert(err.message); }
 }
+/* ==================== Рефералы и Мини-игры iChat 3.0 (Часть 19/20) ==================== */
+async function openReferralModal() {
+    showModalBox("🎁 Реферальная программа", "440px");
+    const body = document.getElementById("modal-body");
+    body.innerHTML = `<div class="empty-hint">Загрузка статистики...</div>`;
+    try {
+        const st = await api("GET", "/api/referrals/me");
+        const refLink = `${location.origin}/?ref=${encodeURIComponent(me?.username || me?.id || "")}`;
+        body.innerHTML = `
+            <div class="card-block">
+                <div style="font-size:13px;line-height:1.5">
+                    Приглашайте друзей в <b>iChat 3.0</b> по своей ссылке и получайте <b>+${st.bonus_days_per_friend} дня iChat Premium</b> за каждого приглашённого друга!
+                </div>
+            </div>
+            <div class="tg-info-sheet">
+                <div class="tg-info-row"><div class="tg-info-val">${st.count}</div><div class="tg-info-lbl">Приглашено друзей</div></div>
+                <div class="tg-info-row"><div class="tg-info-val">${st.count * st.bonus_days_per_friend} дн.</div><div class="tg-info-lbl">Заработано дней Premium</div></div>
+            </div>
+            <input type="text" readonly value="${escHtml(refLink)}" onclick="this.select()">
+            <button type="button" class="btn-accent" onclick="navigator.clipboard?.writeText('${escHtml(refLink)}').then(()=>alert('Реферальная ссылка скопирована!'))">Скопировать ссылку</button>
+        `;
+    } catch (err) { body.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
 
-/* --- Вкладка обращений поддержки в Админ-панели --- */
-const _origOpenAdminModalV30 = openAdminModal;
-openAdminModal = function() {
-    _origOpenAdminModalV30();
-    const tabs = document.querySelector("#modal-body .seg-tabs");
-    if (tabs && !document.getElementById("adm-t-support")) {
-        const btn = document.createElement("button");
-        btn.id = "adm-t-support";
-        btn.className = "adm-svg-btn";
-        btn.style.justifyContent = "center";
-        btn.innerHTML = `${SVG_HEADSET}<span>Поддержка</span>`;
-        btn.onclick = () => switchAdmTab("support");
-        tabs.appendChild(btn);
-    }
-};
+function openMiniGamesModal() {
+    showModalBox("🎮 Мини-игры iChat 3.0", "420px");
+    document.getElementById("modal-body").innerHTML = `
+        <div class="row-btns" style="justify-content:center">
+            <button type="button" class="btn-accent small" onclick="renderGameRPS()">✂️ Камень-Ножницы-Бумага</button>
+            <button type="button" class="btn-ghost" onclick="renderGameGuess()">🎲 Угадай число (1–10)</button>
+        </div>
+        <div id="mini-game-arena" class="card-block" style="margin-top:8px;text-align:center">
+            Выберите игру сверху, чтобы сыграть прямо сейчас!
+        </div>
+    `;
+}
 
-const _origSwitchAdmTabV30 = switchAdmTab;
-switchAdmTab = function(tab) {
-    if (tab === "support") {
-        document.querySelectorAll("#modal-body .seg-tabs button").forEach(b => b.classList.remove("active"));
-        document.getElementById("adm-t-support")?.classList.add("active");
-        renderAdminSupportTickets();
-        return;
+function renderGameRPS() {
+    const arena = document.getElementById("mini-game-arena");
+    if (!arena) return;
+    arena.innerHTML = `
+        <div style="font-weight:800;margin-bottom:10px">Сделайте ваш ход:</div>
+        <div style="display:flex;justify-content:center;gap:10px">
+            <button type="button" class="btn-ghost" style="font-size:24px;padding:10px 16px" onclick="playRPS('Камень 🪨')">🪨</button>
+            <button type="button" class="btn-ghost" style="font-size:24px;padding:10px 16px" onclick="playRPS('Ножницы ✂️')">✂️</button>
+            <button type="button" class="btn-ghost" style="font-size:24px;padding:10px 16px" onclick="playRPS('Бумага 📄')">📄</button>
+        </div>
+        <div id="rps-result" style="margin-top:12px;font-size:13.5px"></div>
+    `;
+}
+
+function playRPS(userMove) {
+    const moves = ["Камень 🪨", "Ножницы ✂️", "Бумага 📄"];
+    const botMove = moves[Math.floor(Math.random() * moves.length)];
+    let res = "Ничья! 🤝";
+    if ((userMove.includes("Камень") && botMove.includes("Ножницы")) ||
+        (userMove.includes("Ножницы") && botMove.includes("Бумага")) ||
+        (userMove.includes("Бумага") && botMove.includes("Камень"))) {
+        res = "Вы победили! 🎉";
+    } else if (userMove !== botMove) {
+        res = "Победил iChat Bot 🤖";
     }
-    _origSwitchAdmTabV30(tab);
-};
+    const el = document.getElementById("rps-result");
+    if (el) el.innerHTML = `Вы: <b>${userMove}</b> vs Бот: <b>${botMove}</b><br><span style="color:var(--accent);font-weight:800">${res}</span>`;
+}
+
+function renderGameGuess() {
+    const secret = Math.floor(Math.random() * 10) + 1;
+    const arena = document.getElementById("mini-game-arena");
+    if (!arena) return;
+    arena.innerHTML = `
+        <div style="font-weight:800;margin-bottom:8px">Бот загадал число от 1 до 10. Угадайте!</div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center">
+            ${Array.from({ length: 10 }, (_, i) => i + 1).map(n => `
+                <button type="button" class="btn-ghost" style="width:38px;height:38px" onclick="checkGuessNum(${n}, ${secret})">${n}</button>
+            `).join("")}
+        </div>
+        <div id="guess-result" style="margin-top:10px;font-size:13.5px"></div>
+    `;
+}
+
+function checkGuessNum(pick, secret) {
+    const el = document.getElementById("guess-result");
+    if (!el) return;
+    if (pick === secret) el.innerHTML = `<span style="color:var(--ok,#3dd68c);font-weight:800">🎯 В точку! Это число ${secret}!</span>`;
+    else el.innerHTML = `<span style="color:#f87171">Мимо! Было загадано ${secret}.</span>`;
+}
+/* ==================== Админ-панель @ichat (Часть 20/20) ==================== */
+function openAdminModal() {
+    if (!isAdminUser()) return;
+    showModalBox("🛡️ Админ-панель iChat 3.0", "640px");
+    document.getElementById("modal-body").innerHTML = `
+        <div class="seg-tabs">
+            <button type="button" id="adm-tab-users" class="active" onclick="switchAdmTab('users')">Люди</button>
+            <button type="button" id="adm-tab-promos" onclick="switchAdmTab('promos')">Промокоды</button>
+            <button type="button" id="adm-tab-ips" onclick="switchAdmTab('ips')">IP-баны</button>
+            <button type="button" id="adm-tab-support" onclick="switchAdmTab('support')">Поддержка</button>
+        </div>
+        <div id="admin-content"></div>
+    `;
+    switchAdmTab("users");
+}
+
+function switchAdmTab(tab) {
+    ["users", "promos", "ips", "support"].forEach(t => {
+        document.getElementById("adm-tab-" + t)?.classList.toggle("active", t === tab);
+    });
+    if (tab === "users") renderAdminUsers();
+    else if (tab === "promos") renderAdminPromos();
+    else if (tab === "ips") renderAdminIps();
+    else if (tab === "support") renderAdminSupportTickets();
+}
+
+async function renderAdminUsers(query = "") {
+    const box = document.getElementById("admin-content");
+    if (!box) return;
+    box.innerHTML = `
+        <input id="adm-user-search" type="text" placeholder="Поиск по @username или имени..." value="${escHtml(query)}" oninput="renderAdminUsers(this.value)" style="margin-bottom:8px">
+        <div id="adm-users-list" class="scroll-area" style="max-height:360px"><div class="empty-hint">Загрузка...</div></div>
+    `;
+    try {
+        const users = await api("GET", "/api/admin/users?q=" + encodeURIComponent(query));
+        const list = document.getElementById("adm-users-list");
+        if (!list) return;
+        list.innerHTML = users.map(u => `
+            <div class="admin-card" style="margin-bottom:8px">
+                <div class="chat-top">
+                    <b>${escHtml(u.display_name)} (@${escHtml(u.username)}) ${renderBadgesHtml(u)}</b>
+                    <span style="font-size:11px;color:var(--subtext)">IP: ${escHtml(u.last_ip || "—")} • ${u.status}</span>
+                </div>
+                ${u.username.toLowerCase() !== SUPER_ADMIN ? `
+                    <div class="row-btns" style="margin-top:6px">
+                        <button type="button" class="btn-ghost" onclick="admSetVerify(${u.id}, ${!u.verified})">${u.verified ? "Снять галочку" : "✓ Галочка"}</button>
+                        <button type="button" class="btn-ghost" onclick="admGivePrem(${u.id}, 30)">+30 дн. 👑</button>
+                        <button type="button" class="btn-ghost" onclick="admGivePrem(${u.id}, 0)">Снять 👑</button>
+                        <button type="button" class="btn-ghost" onclick="admSetStatus(${u.id}, '${u.status === "frozen" ? "active" : "frozen"}')">${u.status === "frozen" ? "Разморозить" : "Заморозить"}</button>
+                        <button type="button" class="btn-ghost" style="color:#f87171" onclick="admSetStatus(${u.id}, '${u.status === "banned" ? "active" : "banned"}')">${u.status === "banned" ? "Разбанить" : "Бан"}</button>
+                    </div>
+                ` : `<div style="font-size:11.5px;color:#fbbf24">Главный администратор проекта</div>`}
+            </div>
+        `).join("");
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+async function admSetVerify(uid, verified) {
+    try { await api("POST", `/api/admin/users/${uid}/verify`, { verified }); renderAdminUsers(); }
+    catch (err) { alert(err.message); }
+}
+
+async function admGivePrem(uid, days) {
+    try { await api("POST", `/api/admin/users/${uid}/premium`, { days }); renderAdminUsers(); }
+    catch (err) { alert(err.message); }
+}
+
+async function admSetStatus(uid, status) {
+    try { await api("POST", `/api/admin/users/${uid}/status`, { status }); renderAdminUsers(); }
+    catch (err) { alert(err.message); }
+}
+
+async function renderAdminPromos() {
+    const box = document.getElementById("admin-content");
+    if (!box) return;
+    box.innerHTML = `<div class="empty-hint">Загрузка промокодов...</div>`;
+    try {
+        const promos = await api("GET", "/api/admin/promos");
+        box.innerHTML = `
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+                <input id="new-promo-code" type="text" placeholder="КОД (напр. ICHAT2027)" style="flex:1;text-transform:uppercase">
+                <input id="new-promo-days" type="number" value="30" min="1" style="width:80px" title="Дней">
+                <input id="new-promo-uses" type="number" value="10" min="1" style="width:80px" title="Активаций">
+                <button type="button" class="btn-accent small" onclick="admCreatePromo()">Создать</button>
+            </div>
+            <div class="scroll-area" style="max-height:300px">
+                ${promos.map(p => `
+                    <div class="admin-card" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                        <div><b>${escHtml(p.code)}</b> • ${p.days} дн. • Осталось активаций: <b>${p.uses_left}</b></div>
+                        <button type="button" class="btn-ghost" style="color:#f87171" onclick="admDeletePromo('${escHtml(p.code)}')">Удалить</button>
+                    </div>
+                `).join("") || `<div class="empty-hint">Промокодов пока нет</div>`}
+            </div>
+        `;
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+async function admCreatePromo() {
+    const code = document.getElementById("new-promo-code")?.value.trim();
+    const days = Number(document.getElementById("new-promo-days")?.value || 30);
+    const uses = Number(document.getElementById("new-promo-uses")?.value || 1);
+    if (!code) return;
+    try { await api("POST", "/api/admin/promos", { code, days, uses }); renderAdminPromos(); }
+    catch (err) { alert(err.message); }
+}
+
+async function admDeletePromo(code) {
+    try { await api("DELETE", `/api/admin/promos/${encodeURIComponent(code)}`); renderAdminPromos(); }
+    catch (err) { alert(err.message); }
+}
+
+async function renderAdminIps() {
+    const box = document.getElementById("admin-content");
+    if (!box) return;
+    box.innerHTML = `<div class="empty-hint">Загрузка списка IP...</div>`;
+    try {
+        const ips = await api("GET", "/api/admin/ips");
+        box.innerHTML = `
+            <div style="display:flex;gap:6px;margin-bottom:10px">
+                <input id="ban-ip-val" type="text" placeholder="IP-адрес (напр. 1.2.3.4)" style="flex:1">
+                <input id="ban-ip-reason" type="text" placeholder="Причина" style="flex:1">
+                <button type="button" class="btn-accent small" onclick="admBanIp()">Забанить IP</button>
+            </div>
+            <div class="scroll-area" style="max-height:300px">
+                ${ips.map(i => `
+                    <div class="admin-card" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                        <div><b>${escHtml(i.ip)}</b> — ${escHtml(i.reason || "Без причины")}</div>
+                        <button type="button" class="btn-ghost" onclick="admUnbanIp('${escHtml(i.ip)}')">Разбанить</button>
+                    </div>
+                `).join("") || `<div class="empty-hint">Заблокированных IP нет</div>`}
+            </div>
+        `;
+    } catch (err) { box.innerHTML = `<div class="err-msg">${err.message}</div>`; }
+}
+
+async function admBanIp() {
+    const ip = document.getElementById("ban-ip-val")?.value.trim();
+    const reason = document.getElementById("ban-ip-reason")?.value.trim() || "";
+    if (!ip) return;
+    try { await api("POST", "/api/admin/ips", { ip, reason }); renderAdminIps(); }
+    catch (err) { alert(err.message); }
+}
+
+async function admUnbanIp(ip) {
+    try { await api("DELETE", `/api/admin/ips/${encodeURIComponent(ip)}`); renderAdminIps(); }
+    catch (err) { alert(err.message); }
+}
 
 async function renderAdminSupportTickets() {
     const box = document.getElementById("admin-content");
+    if (!box) return;
     try {
         const tickets = await api("GET", "/api/support/tickets");
         box.innerHTML = tickets.length ? tickets.map(t => `
-            <div class="admin-card" style="cursor:pointer" onclick="openTicketThread(${t.id})">
+            <div class="admin-card" style="cursor:pointer;margin-bottom:6px" onclick="openTicketThread(${t.id})">
                 <div class="chat-top">
-                    <b>#${t.id} • ${t.subject} (@${t.username})</b>
+                    <b>#${t.id} • ${escHtml(t.subject)} (@${escHtml(t.username)})</b>
                     <span style="font-size:11.5px;font-weight:700;color:${t.status === "human" ? "#fbbf24" : (t.status === "closed" ? "var(--subtext)" : "var(--ok)")}">
                         ${t.status === "human" ? "Ждёт оператора" : (t.status === "closed" ? "Закрыт" : "Ведёт ИИ-агент")}
                     </span>
